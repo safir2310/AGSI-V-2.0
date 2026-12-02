@@ -55,6 +55,49 @@ export const viewport: Viewport = {
   interactiveWidget: "resizes-content",
 };
 
+/** Penjaga muat-chunk (pemulihan otomatis tanpa konfirmasi — revisi web,
+ *  pola APK 1.3.40):
+ *  setelah redeploy, WebView/browser perangkat bisa masih memegang HTML lama
+ *  yang mereferensikan chunk build lama yang sudah terhapus (atau jaringan
+ *  berkedip memutus unduhan chunk) → "Application error: a client-side
+ *  exception has occurred while loading". Script ini terdaftar PALING AWAL
+ *  di <head> (sebelum React) sehingga menangkap kegagalan chunk BAHKAN saat
+ *  hydrasi sendiri gagal, lalu memuat ulang halaman SEKALI otomatis — HTML
+ *  direvalidasi → chunk baru → pulih tanpa sentuhan pemilik. Pengaman anti-
+ *  loop: maksimal 2 muat-ulang per sesi tab (sessionStorage), penghitung
+ *  dibersihkan setelah 20 dtk halaman sehat. Pola error dibatasi tanda tangan
+ *  kegagalan chunk saja (ChunkLoadError / "Loading chunk" / "dynamically
+ *  imported") supaya kegagalan fetch lain tidak memicu muat-ulang. */
+const CHUNK_GUARD_SCRIPT = `(function(){
+  try {
+    var KEY = "agsi_chunk_reload";
+    var re = /ChunkLoadError|Loading chunk|dynamically imported|error loading dynamically/i;
+    function hit(msg) {
+      try {
+        if (!msg || typeof msg !== "string" || !re.test(msg)) return;
+        var n = parseInt(sessionStorage.getItem(KEY) || "0", 10) || 0;
+        if (n >= 2) return;
+        sessionStorage.setItem(KEY, String(n + 1));
+        window.location.reload();
+      } catch (_) {}
+    }
+    window.addEventListener("error", function (e) {
+      try {
+        hit((e && e.message) || (e && e.error && e.error.message) || "");
+      } catch (_) {}
+    }, true);
+    window.addEventListener("unhandledrejection", function (e) {
+      try {
+        var r = e && e.reason;
+        hit((r && r.message) || String(r || ""));
+      } catch (_) {}
+    });
+    setTimeout(function () {
+      try { sessionStorage.removeItem(KEY); } catch (_) {}
+    }, 20000);
+  } catch (_) {}
+})();`;
+
 /** Tameng error lingkungan preview: aplikasi sah dijalankan di dalam frame
  *  lintas-origin (panel preview). SecurityError "Blocked a frame with origin"
  *  bukan bug aplikasi (kode kita tidak pernah menyentuh frame lain) melainkan
@@ -111,6 +154,7 @@ export default function RootLayout({
   return (
     <html lang="id" suppressHydrationWarning>
       <head>
+        <script dangerouslySetInnerHTML={{ __html: CHUNK_GUARD_SCRIPT }} />
         <script dangerouslySetInnerHTML={{ __html: ENV_GUARD_SCRIPT }} />
         <script dangerouslySetInnerHTML={{ __html: APP_MODE_SCRIPT }} />
       </head>
