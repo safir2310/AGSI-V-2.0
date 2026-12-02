@@ -27,7 +27,6 @@ import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.os.Message
-import android.os.PowerManager
 import android.print.PrintAttributes
 import android.print.PrintManager
 import android.provider.MediaStore
@@ -303,12 +302,15 @@ class MainActivity : AppCompatActivity() {
         // status & chat tetap muncul sebagai notifikasi layar walau aplikasi
         // ditutup (bisa dimatikan dari Profil → Notifikasi Push).
         NotifPollerService.startIfEnabled(this)
-        // Izin BERJALAN DI LATAR BELAKANG (v1.3.9): v1.3.26 memakai dialog
-        // milik aplikasi (teks pendek: satu kalimat + TOLAK/IZINKAN) — bukan
-        // dialog sistem panjang. Diminta LANGSUNG saat aplikasi dibuka,
-        // ditunda 3 detik agar tidak berebut dengan dialog izin notifikasi
-        // & gate kunci biometrik.
-        mainHandler.postDelayed({ ensureBackgroundRunningPermission() }, 3_000L)
+        // v1.3.40 — BERJALAN OTOMATIS TANPA KONFIRMASI (permintaan pemilik):
+        // dialog "Izinkan aplikasi berjalan di latar belakang?" (TOLAK/
+        // IZINKAN) yang muncul otomatis 3 dtk setelah aplikasi dibuka
+        // DIHAPUS TOTAL. Notifikasi tetap berjalan penuh tanpa konfirmasi:
+        // push FCM prioritas tinggi membangunkan perangkat lewat Google
+        // Play services (jalur itu tidak dibatasi Doze), NotifPollerService
+        // START_STICKY dihidupkan ulang sistem & BootReceiver sejak HP
+        // menyala. Pengecualian baterai (penguat opsional) tetap satu
+        // ketukan manual "Izinkan Baterai" di Profil → Notifikasi Push.
         // Layar buka kunci biometrik — hanya saat aplikasi benar-benar baru
         // dibuka (bukan rotasi/rekreasi) dan sesi login masih tersimpan.
         maybeShowLockGate(savedInstanceState == null)
@@ -1583,9 +1585,9 @@ class MainActivity : AppCompatActivity() {
     /**
      * Dialog sistem "izinkan AGSI mengabaikan optimasi baterai" TANPA jeda —
      * dipakai tombol "Izinkan Baterai" di Pengaturan Notifikasi (v1.3.12,
-     * lewat jembatan web). Versi otomatis (ensureBackgroundRunningPermission)
-     * tetap berjeda 3 hari agar tidak mengganggu; tombol manual ini harus
-     * selalu merespons seketika.
+     * lewat jembatan web) — jalur MANUAL satu-ketukan sejak v1.3.40: dialog
+     * otomatis dihapus (berjalan tanpa konfirmasi); tombol ini harus selalu
+     * merespons seketika untuk pemilik yang ingin menguatkan notifikasi.
      */
     fun openBatteryExemptionRequest() {
         try {
@@ -1642,43 +1644,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     /**
-     * Izin BERJALAN DI LATAR BELAKANG (v1.3.9 — permintaan pemilik: minta
-     * izin dari HP langsung).
-     * v1.3.26 — dialog SISTEM "izinkan AGSI mengabaikan optimasi baterai"
-     * memuat 3 paragraf penjelasan panjang; teksnya digambar OS sehingga tak
-     * bisa dipendekkan dari aplikasi (permintaan pemilik: "tanpa teks lain").
-     * Karena itu dialog milik aplikasi menggantikannya: SATU kalimat +
-     * TOLAK/IZINKAN. IZINKAN → langsung halaman baterai aplikasi di Setelan
-     * (pilih "Tidak dibatasi" sekali — tanpa dialog OS panjang lagi).
-     * Ulang tiap 3 hari selama belum disetujui, berhenti setelah disetujui.
+     * v1.3.40 — fungsi dialog "berjalan di latar belakang" otomatis DIHAPUS:
+     * aplikasi & notifikasi berjalan otomatis tanpa konfirmasi (FCM prioritas
+     * tinggi + START_STICKY + BootReceiver). Pengecualian baterai kini HANYA
+     * lewat tombol manual "Izinkan Baterai" (openBatteryExemptionRequest)
+     * di Profil → Notifikasi Push — penguat opsional, bukan syarat.
      */
-    private fun ensureBackgroundRunningPermission() {
-        val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
-        if (pm.isIgnoringBatteryOptimizations(packageName)) return
-        val prefs = getSharedPreferences("agsi_prefs", Context.MODE_PRIVATE)
-        val last = prefs.getLong("battery_asked_at", 0L)
-        if (System.currentTimeMillis() - last < 3 * 24 * 60 * 60 * 1000L) return
-        prefs.edit().putLong("battery_asked_at", System.currentTimeMillis()).apply()
-        AlertDialog.Builder(this)
-            .setTitle(R.string.battery_dialog_title)
-            .setPositiveButton(R.string.battery_btn_allow) { _, _ ->
-                Toast.makeText(this, R.string.battery_toast_hint, Toast.LENGTH_LONG).show()
-                try {
-                    startActivity(
-                        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
-                            .setData(Uri.parse("package:$packageName"))
-                    )
-                } catch (_: Exception) {
-                    // Fallback: daftar aplikasi yang boleh mengabaikan hemat baterai
-                    try {
-                        startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
-                    } catch (_: Exception) {
-                    }
-                }
-            }
-            .setNegativeButton(R.string.battery_btn_deny, null)
-            .show()
-    }
 
     // ==================== Util ====================
 
