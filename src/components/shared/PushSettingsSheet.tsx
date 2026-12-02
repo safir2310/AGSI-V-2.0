@@ -121,23 +121,6 @@ export function PushSettingsSheet({ open, onClose }: { open: boolean; onClose: (
     setBinding(null);
   }, [open, st.status?.native, readBinding]);
 
-  // v1.3.39 — AKTIF OTOMATIS: bila sheet dibuka di aplikasi Android dan
-  // ikatan belum ada/lepas, ikat ulang SEKALI otomatis (idempoten — server
-  // upsert token) supaya pengguna tak pernah perlu menekan tombol ikat.
-  // Sekali per sesi buka-sheet (autoBoundRef) agar tidak berputar saat
-  // perangkat memang anonim / token belum siap.
-  const autoBoundRef = useRef(false);
-  useEffect(() => {
-    if (!open) {
-      autoBoundRef.current = false;
-      return;
-    }
-    if (!st.status?.native || rebinding || autoBoundRef.current) return;
-    autoBoundRef.current = true;
-    if (binding?.ok) return; // sudah terikat — tidak ada yang perlu dilakukan
-    void rebind();
-  }, [open, st.status?.native, binding?.ok, rebinding, rebind]);
-
   const rebind = useCallback(async () => {
     setRebinding(true);
     try {
@@ -188,6 +171,29 @@ export function PushSettingsSheet({ open, onClose }: { open: boolean; onClose: (
       setRebinding(false);
     }
   }, [readBinding, showNotice]);
+
+  // v1.3.39 — AKTIF OTOMATIS: bila sheet dibuka di aplikasi Android dan
+  // ikatan belum ada/lepas, ikat ulang SEKALI otomatis (idempoten — server
+  // upsert token) supaya pengguna tak pernah perlu menekan tombol ikat.
+  // Sekali per sesi buka-sheet (autoBoundRef) agar tidak berputar saat
+  // perangkat memang anonim / token belum siap.
+  // PENTING: efek ini HARUS di bawah deklarasi `rebind` — dependency array
+  // membaca `rebind` pada setiap render; bila efek ditulis di atas
+  // `const rebind = useCallback(...)`, membaca const sebelum inisialisasi
+  // melempar "ReferenceError: Cannot access 'rebind' before initialization"
+  // saat sheet ter-mount → seluruh halaman Profil gagal dirender
+  // (bug nyata era 1.3.39–1.3.40, ditangkap error boundary 1.3.41).
+  const autoBoundRef = useRef(false);
+  useEffect(() => {
+    if (!open) {
+      autoBoundRef.current = false;
+      return;
+    }
+    if (!st.status?.native || rebinding || autoBoundRef.current) return;
+    autoBoundRef.current = true;
+    if (binding?.ok) return; // sudah terikat — tidak ada yang perlu dilakukan
+    void rebind();
+  }, [open, st.status?.native, binding?.ok, rebinding, rebind]);
 
   useEffect(() => {
     if (!open) return;
