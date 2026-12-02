@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
@@ -121,6 +121,23 @@ export function PushSettingsSheet({ open, onClose }: { open: boolean; onClose: (
     setBinding(null);
   }, [open, st.status?.native, readBinding]);
 
+  // v1.3.39 — AKTIF OTOMATIS: bila sheet dibuka di aplikasi Android dan
+  // ikatan belum ada/lepas, ikat ulang SEKALI otomatis (idempoten — server
+  // upsert token) supaya pengguna tak pernah perlu menekan tombol ikat.
+  // Sekali per sesi buka-sheet (autoBoundRef) agar tidak berputar saat
+  // perangkat memang anonim / token belum siap.
+  const autoBoundRef = useRef(false);
+  useEffect(() => {
+    if (!open) {
+      autoBoundRef.current = false;
+      return;
+    }
+    if (!st.status?.native || rebinding || autoBoundRef.current) return;
+    autoBoundRef.current = true;
+    if (binding?.ok) return; // sudah terikat — tidak ada yang perlu dilakukan
+    void rebind();
+  }, [open, st.status?.native, binding?.ok, rebinding, rebind]);
+
   const rebind = useCallback(async () => {
     setRebinding(true);
     try {
@@ -155,7 +172,7 @@ export function PushSettingsSheet({ open, onClose }: { open: boolean; onClose: (
           "no-firebase": {
             title: "Aplikasi belum berisi Firebase",
             message:
-              "APK ini dibangun tanpa kredensial Firebase — perbarui aplikasi ke versi 1.3.21+ dari menu Unduh, lalu coba lagi.",
+              "APK ini dibangun tanpa kredensial Firebase — perbarui aplikasi ke versi 1.3.38+ dari menu Unduh, lalu coba lagi.",
           },
           "no-token": {
             title: "Token FCM belum siap",
@@ -439,7 +456,7 @@ export function PushSettingsSheet({ open, onClose }: { open: boolean; onClose: (
                                 ? `Terikat ke role ${binding.role} — push sesuai role aktif`
                                 : binding?.ok
                                   ? "Terdaftar anonim — push pesanan staf TIDAK sampai ke sini"
-                                  : "Belum terikat ke sesi login",
+                                  : "Belum terikat — diikat otomatis saat login",
                             ok: binding?.ok && binding.role ? true : binding?.ok ? "warn" : false,
                           })}
                           {(!binding?.ok || !binding?.role) && (

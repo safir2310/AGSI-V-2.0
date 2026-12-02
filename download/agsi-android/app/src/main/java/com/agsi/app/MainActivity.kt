@@ -182,10 +182,15 @@ class MainActivity : AppCompatActivity() {
 
     /** Hasil dialog izin notifikasi — DITOLAK: penolakan pertama → popup
      *  penjelasan + pintasan setelan; penolakan kedua dst → LANGSUNG buka
-     *  setelan notifikasi aplikasi (tetap dibatasi 1×/24 jam). */
+     *  setelan notifikasi aplikasi (tetap dibatasi 1×/24 jam).
+     *  v1.3.39 — DIIZINKAN: token FCM langsung didaftarkan ulang (cookie
+     *  sesi ikut bila sudah login) dan halaman web diberi tahu saat sukses —
+     *  ikatan notifikasi selesai otomatis begitu dialog sistem disetujui,
+     *  tanpa perlu membuka Profil → Notifikasi Push. */
     private val notifPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-            if (!granted) onNotifPermissionDenied()
+            if (granted) PushRegistrar.syncRegistration(this)
+            else onNotifPermissionDenied()
         }
 
     /** Hasil dialog izin lokasi — balas callback geolokasi WebView yang menunggu.
