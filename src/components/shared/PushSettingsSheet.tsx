@@ -4,20 +4,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
-  BadgeCheck,
-  Bell,
   BellOff,
   BellRing,
   Check,
   Loader2,
-  Monitor,
   Play,
-  Send,
-  Smartphone,
-  TriangleAlert,
   Volume2,
   X,
-  Zap,
 } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 import { useNoticeStore } from "@/lib/store";
@@ -300,33 +293,6 @@ export function PushSettingsSheet({ open, onClose }: { open: boolean; onClose: (
   const serverOk = st.config?.configured ?? false;
   const canEnableWeb = serverOk && !status?.native && status?.supported && !webActive;
 
-  const stateBadge = (() => {
-    if (status?.native) return { tone: "green" as const, label: "Aktif ✓ (Aplikasi Android)" };
-    if (webActive) return { tone: "green" as const, label: "Aktif ✓" };
-    if (blocked) return { tone: "amber" as const, label: "Diblokir Browser" };
-    if (!status?.supported) return { tone: "neutral" as const, label: "Browser Tidak Mendukung" };
-    return { tone: "neutral" as const, label: "Belum Aktif" };
-  })();
-
-  const statusRow = (opts: { icon: React.ReactNode; label: string; value: string; ok?: boolean | "warn" }) => (
-    <div className="flex items-center gap-2.5">
-      <span
-        className={cn(
-          "flex h-8 w-8 shrink-0 items-center justify-center rounded-xl",
-          opts.ok === true ? "bg-green-600 text-white" : opts.ok === "warn" ? "bg-amber-500 text-white" : "bg-neutral-200 text-neutral-500"
-        )}
-      >
-        {opts.icon}
-      </span>
-      <div className="min-w-0 flex-1">
-        <p className="text-[12px] font-black text-neutral-800">{opts.label}</p>
-        <p className="truncate text-[10px] text-neutral-500">{opts.value}</p>
-      </div>
-      {opts.ok === true && <BadgeCheck className="h-4 w-4 shrink-0 text-green-600" />}
-      {opts.ok === "warn" && <TriangleAlert className="h-4 w-4 shrink-0 text-amber-500" />}
-    </div>
-  );
-
   // Portal ke <body> agar modal tidak terjebak stacking context `main` (z-10)
   // — selalu tampil DI ATAS navigasi bawah liquid glass (z-50) & header (z-40).
   return createPortal(
@@ -382,126 +348,10 @@ export function PushSettingsSheet({ open, onClose }: { open: boolean; onClose: (
                 </div>
               ) : (
                 <>
-                  {/* Kartu status perangkat */}
-                  <div
-                    className={cn(
-                      "mb-4 rounded-2xl border p-4",
-                      stateBadge.tone === "green"
-                        ? "border-green-200 bg-green-50/70"
-                        : stateBadge.tone === "amber"
-                          ? "border-amber-200 bg-amber-50/70"
-                          : "border-neutral-200 bg-neutral-50"
-                    )}
-                  >
-                    <div className="mb-3 flex items-center justify-between gap-2">
-                      <p className="text-[11px] font-black uppercase tracking-widest text-neutral-500">
-                        Status Perangkat
-                      </p>
-                      <span
-                        className={cn(
-                          "rounded-full px-2.5 py-0.5 text-[10px] font-black",
-                          stateBadge.tone === "green"
-                            ? "bg-green-600 text-white"
-                            : stateBadge.tone === "amber"
-                              ? "bg-amber-500 text-white"
-                              : "bg-neutral-300 text-neutral-700"
-                        )}
-                      >
-                        {stateBadge.label}
-                      </span>
-                    </div>
-                    <div className="space-y-3">
-                      {statusRow({
-                        icon: status?.native ? <Smartphone className="h-4 w-4" /> : <Monitor className="h-4 w-4" />,
-                        label: status?.native ? "Aplikasi Android Native" : "Browser Web",
-                        value: status?.native
-                          ? `Token ${status.nativeToken ? "terdaftar ✓" : "menunggu…"} — jembatan AgsiNative`
-                          : "Chrome / Firefox / WebView di perangkat ini",
-                        ok: status?.native ? true : status?.supported ? undefined : "warn",
-                      })}
-                      {/* v1.3.12 — izin berjalan di latar belakang (native):
-                          status + tombol izinkan baterai & autostart OEM */}
-                      {status?.native && (
-                        <>
-                          <div className="h-px bg-neutral-200/70" />
-                          {statusRow({
-                            icon: <Zap className="h-4 w-4" />,
-                            label: "Berjalan di Latar Belakang",
-                            value:
-                              bgOk === true
-                                ? "Diizinkan — notifikasi muncul walau aplikasi ditutup"
-                                : bgOk === false
-                                  ? "Belum diizinkan — notifikasi bisa terlambat / mati"
-                                  : "Tidak dapat membaca status",
-                            ok: bgOk === true ? true : bgOk === false ? "warn" : false,
-                          })}
-                          {bgOk !== true && (
-                            <div className="flex flex-wrap gap-2 pl-12">
-                              <button
-                                onClick={allowBatteryExemption}
-                                className="press-effect rounded-xl bg-orange-600 px-3 py-1.5 text-[10.5px] font-black text-white hover:bg-orange-700"
-                              >
-                                Izinkan Baterai
-                              </button>
-                              <button
-                                onClick={openAutostartScreen}
-                                className="press-effect rounded-xl border border-neutral-300 bg-white px-3 py-1.5 text-[10.5px] font-black text-neutral-700 hover:bg-neutral-50"
-                              >
-                                Autostart (Xiaomi dll.)
-                              </button>
-                            </div>
-                          )}
-                          {/* v1.3.21 — ikatan akun & role (target push per peran);
-                              anonim/lepas → tombol ikat ulang perangkat */}
-                          <div className="h-px bg-neutral-200/70" />
-                          {statusRow({
-                            icon: <Send className="h-4 w-4" />,
-                            label: "Ikatan Akun & Role",
-                            value:
-                              binding?.ok && binding.role
-                                ? `Terikat ke role ${binding.role} — push sesuai role aktif`
-                                : binding?.ok
-                                  ? "Terdaftar anonim — push pesanan staf TIDAK sampai ke sini"
-                                  : "Belum terikat — diikat otomatis saat login",
-                            ok: binding?.ok && binding.role ? true : binding?.ok ? "warn" : false,
-                          })}
-                          {(!binding?.ok || !binding?.role) && (
-                            <div className="flex gap-2 pl-12">
-                              <button
-                                onClick={() => void rebind()}
-                                disabled={rebinding}
-                                className="press-effect flex items-center gap-1.5 rounded-xl bg-orange-600 px-3 py-1.5 text-[10.5px] font-black text-white hover:bg-orange-700 disabled:opacity-60"
-                              >
-                                {rebinding && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                                Ikat Ulang Perangkat
-                              </button>
-                            </div>
-                          )}
-                        </>
-                      )}
-                      <div className="h-px bg-neutral-200/70" />
-                      {statusRow({
-                        icon: <Bell className="h-4 w-4" />,
-                        label: "Izin Notifikasi Browser",
-                        value:
-                          status?.permission === "granted"
-                            ? "Diizinkan"
-                            : status?.permission === "denied"
-                              ? "Diblokir — ubah dari ikon 🔒 di bilah alamat"
-                              : "Belum diminta",
-                        ok: status?.permission === "granted" ? true : status?.permission === "denied" ? "warn" : false,
-                      })}
-                      <div className="h-px bg-neutral-200/70" />
-                      {statusRow({
-                        icon: <Send className="h-4 w-4" />,
-                        label: "Server Push (Firebase)",
-                        value: serverOk
-                          ? "Terhubung — siap mengirim heads-up"
-                          : "Belum dikonfigurasi (isi .env FIREBASE_* — lihat PUSH_SETUP.md)",
-                        ok: serverOk ? true : "warn",
-                      })}
-                    </div>
-                  </div>
+                  {/* Kartu "Status Perangkat" DIHAPUS (permintaan pemilik):
+                      daftar teknis token/izin/server tidak lagi ditampilkan.
+                      Tombol pemulihan (baterai/autostart/ikat-ulang) pindah ke
+                      kartu petunjuk di bawah — hanya muncul saat dibutuhkan. */}
 
                   {/* Petunjuk aplikasi native */}
                   {status?.native && (
@@ -510,6 +360,39 @@ export function PushSettingsSheet({ open, onClose }: { open: boolean; onClose: (
                       langsung oleh Firebase Cloud Messaging — muncul di layar <b>walau aplikasi ditutup</b>.
                       Pastikan izin notifikasi Android diizinkan &amp; hemat baterai dimatikan agar banner
                       muncul segera.
+                      {/* Pemulihan (pindahan dari kartu status yang dihapus):
+                          tombol hanya tampil bila ada yang perlu dibereskan —
+                          baterai belum dikecualikan atau ikatan akun belum ada */}
+                      {(bgOk !== true || !binding?.ok || !binding?.role) && (
+                        <div className="mt-3 flex flex-wrap gap-2">
+                          {bgOk !== true && (
+                            <>
+                              <button
+                                onClick={allowBatteryExemption}
+                                className="press-effect rounded-xl bg-orange-600 px-3 py-1.5 text-[10.5px] font-black text-white hover:bg-orange-700"
+                              >
+                                Izinkan Baterai
+                              </button>
+                              <button
+                                onClick={openAutostartScreen}
+                                className="press-effect rounded-xl border border-green-300 bg-white px-3 py-1.5 text-[10.5px] font-black text-green-800 hover:bg-green-50"
+                              >
+                                Autostart (Xiaomi dll.)
+                              </button>
+                            </>
+                          )}
+                          {(!binding?.ok || !binding?.role) && (
+                            <button
+                              onClick={() => void rebind()}
+                              disabled={rebinding}
+                              className="press-effect flex items-center gap-1.5 rounded-xl border border-green-300 bg-white px-3 py-1.5 text-[10.5px] font-black text-green-800 hover:bg-green-50 disabled:opacity-60"
+                            >
+                              {rebinding && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                              Ikat Ulang Perangkat
+                            </button>
+                          )}
+                        </div>
+                      )}
                     </div>
                   )}
 
