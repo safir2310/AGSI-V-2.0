@@ -94,18 +94,17 @@ export default function UnduhChooser() {
       <div className="mt-3 flex items-start gap-2.5 rounded-2xl border border-amber-200 bg-amber-50 p-3.5">
         <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
         <p className="text-[11.5px] leading-relaxed text-amber-800">
-          <b>Apa yang baru di v{LATEST_APP_VERSION}?</b> KARTU "AGSI AKTIF"
-          DISEMBUNYIKAN — di perangkat dengan push FCM aktif, kartu layanan
-          lenyap TOTAL: pemantau polling tidak jalan lagi (dicek langsung saat
-          aplikasi dibuka) karena notifikasi tetap masuk lewat push FCM walau
-          aplikasi ditutup; hanya perangkat tanpa push internet yang menyimpan
-          kartu senyap di dasar baki (tanpa suara) sebagai penyelamat
-          notifikasi — dan token yang lama gagal daftar kini dicoba ulang
-          otomatis. Sebelumnya (1.3.43): notifikasi tetap hidup saat aplikasi
-          ditutup via foreground service; (1.3.42): satu file = satu kartu
-          unduhan struk/laporan; (1.3.41): notifikasi langsung di status bar
-          saat aplikasi terbuka, tanpa popup dobel; Face ID / sidik jari;
-          cetak struk otomatis.
+          <b>Apa yang baru di v{LATEST_APP_VERSION}?</b> NOTIFIKASI GAYA
+          WHATSAPP — tetap muncul walau aplikasi ditutup/di-swipe, TANPA kartu
+          "AGSI aktif": notifikasi berjalan lewat push Google (FCM prioritas
+          tinggi), dan registrasi push kini DIULANG OTOMATIS tiap 1 menit
+          sampai sukses — perangkat yang dulu gagal daftar (push mati &amp;
+          kartu menetap) pulih SENDIRI begitu versi ini terpasang, lalu kartu
+          lenyap total. Kartu senyap hanya tersisa di perangkat tanpa layanan
+          Google sebagai penyelamat notifikasi. Sebelumnya (1.3.44): kartu
+          disembunyikan di perangkat sehat push; (1.3.43): notifikasi tetap
+          hidup via foreground service; (1.3.41): Face ID / sidik jari, cetak
+          struk otomatis.
         </p>
       </div>
     </>

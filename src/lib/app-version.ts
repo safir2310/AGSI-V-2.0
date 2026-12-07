@@ -13,8 +13,12 @@
  *  1.3.44 — kartu "AGSI aktif" DISEMBUNYIKAN di perangkat sehat FCM:
  *  pemantau tak jalan saat push FCM aktif + token ada (cek langsung saat
  *  start — kartu lenyap dalam hitungan detik); token kosong dicoba
- *  daftarkan ulang diam-diam. */
-export const LATEST_APP_VERSION = "1.3.44";
+ *  daftarkan ulang diam-diam.
+ *  1.3.45 — NOTIFIKASI GAYA WHATSAPP: registrasi push diulang otomatis tiap
+ *  60 dtk (maks 10x) + pemantau mengulang token kosong tiap ±4 menit dan
+ *  langsung berhenti begitu token muncul — perangkat yang dulu gagal daftar
+ *  pulih sendiri; notifikasi tetap masuk via push FCM walau app ditutup. */
+export const LATEST_APP_VERSION = "1.3.45";
 
 /** Lokasi APK di situs — diunduh lewat DownloadManager aplikasi (v1.1.0+) */
 export const APK_URL = "/agsi-app.apk";
