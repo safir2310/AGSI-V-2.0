@@ -4,8 +4,10 @@
  * Versi terpasang & deteksi pembaruan: src/lib/app-release.ts.
  */
 
-/** Versi APK terbaru yang tersaji di /agsi-app.apk (sinkron dgn download/) */
-export const LATEST_APP_VERSION = "1.3.40";
+/** Versi APK terbaru yang tersaji di /agsi-app.apk (sinkron dgn download/)
+ *  1.3.41 — perbaikan notifikasi latar belakang: perangkat TANPA token FCM
+ *  tidak lagi dibisukan (NotifPollerService tetap menyala & memberi tahu). */
+export const LATEST_APP_VERSION = "1.3.41";
 
 /** Lokasi APK di situs — diunduh lewat DownloadManager aplikasi (v1.1.0+) */
 export const APK_URL = "/agsi-app.apk";
