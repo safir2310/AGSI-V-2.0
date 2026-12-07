@@ -94,17 +94,18 @@ export default function UnduhChooser() {
       <div className="mt-3 flex items-start gap-2.5 rounded-2xl border border-amber-200 bg-amber-50 p-3.5">
         <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
         <p className="text-[11.5px] leading-relaxed text-amber-800">
-          <b>Apa yang baru di v{LATEST_APP_VERSION}?</b> NOTIFIKASI GAYA
-          WHATSAPP — tetap muncul walau aplikasi ditutup/di-swipe, TANPA kartu
-          "AGSI aktif": notifikasi berjalan lewat push Google (FCM prioritas
-          tinggi), dan registrasi push kini DIULANG OTOMATIS tiap 1 menit
-          sampai sukses — perangkat yang dulu gagal daftar (push mati &amp;
-          kartu menetap) pulih SENDIRI begitu versi ini terpasang, lalu kartu
-          lenyap total. Kartu senyap hanya tersisa di perangkat tanpa layanan
-          Google sebagai penyelamat notifikasi. Sebelumnya (1.3.44): kartu
-          disembunyikan di perangkat sehat push; (1.3.43): notifikasi tetap
-          hidup via foreground service; (1.3.41): Face ID / sidik jari, cetak
-          struk otomatis.
+          <b>Apa yang baru di v{LATEST_APP_VERSION}?</b> TOTAL SENYAP —
+          notifikasi berjalan di latar belakang TANPA satu pun kartu/dialog
+          bagi pengguna: layanan pemantau dipensiunkan, notifikasi murni
+          lewat push Google (FCM prioritas tinggi, gaya WhatsApp) walau
+          aplikasi ditutup/di-swipe. Yang tampak bagi pengguna hanya dialog
+          "izinkan akses notifikasi" SAAT BUKA PERTAMA setelah pasang —
+          tanpa pengingat, popup, atau lompatan setelan lain setelahnya.
+          Notifikasi tak muncul? Pastikan izin notifikasi aktif (Pengaturan
+          ▸ Aplikasi ▸ AGSI ▸ Notifikasi) dan perangkat punya layanan
+          Google. Sebelumnya (1.3.45): registrasi push diulang otomatis;
+          (1.3.44): kartu disembunyikan di perangkat sehat push; (1.3.41):
+          Face ID / sidik jari, cetak struk otomatis.
         </p>
       </div>
     </>

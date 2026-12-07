@@ -17,8 +17,12 @@
  *  1.3.45 — NOTIFIKASI GAYA WHATSAPP: registrasi push diulang otomatis tiap
  *  60 dtk (maks 10x) + pemantau mengulang token kosong tiap ±4 menit dan
  *  langsung berhenti begitu token muncul — perangkat yang dulu gagal daftar
- *  pulih sendiri; notifikasi tetap masuk via push FCM walau app ditutup. */
-export const LATEST_APP_VERSION = "1.3.45";
+ *  pulih sendiri; notifikasi tetap masuk via push FCM walau app ditutup.
+ *  1.3.46 — TOTAL SENYAP: pemantau FGS dipensiunkan (tidak pernah start, app
+ *  dibuka maupun boot) → kartu apa pun tak pernah ada; notifikasi latar
+ *  belakang murni push FCM. Dialog izin notifikasi hanya di buka PERTAMA;
+ *  popup pengingat/lompatan setelan saat izin ditolak dihapus. */
+export const LATEST_APP_VERSION = "1.3.46";
 
 /** Lokasi APK di situs — diunduh lewat DownloadManager aplikasi (v1.1.0+) */
 export const APK_URL = "/agsi-app.apk";
