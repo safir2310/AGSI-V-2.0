@@ -9,8 +9,12 @@
  *  Android 8–9 (satu file = satu kartu "Unduhan selesai ✓" AGSI).
  *  1.3.43 — notifikasi TETAP MASUK saat aplikasi ditutup: pemantau kembali
  *  FOREGROUND SERVICE (kartu senyap) — service biasa dibekukan Android 12+.
- *  Halaman /unduh kini punya jalur iPhone (Tambahkan ke Layar Utama). */
-export const LATEST_APP_VERSION = "1.3.43";
+ *  Halaman /unduh kini punya jalur iPhone (Tambahkan ke Layar Utama).
+ *  1.3.44 — kartu "AGSI aktif" DISEMBUNYIKAN di perangkat sehat FCM:
+ *  pemantau tak jalan saat push FCM aktif + token ada (cek langsung saat
+ *  start — kartu lenyap dalam hitungan detik); token kosong dicoba
+ *  daftarkan ulang diam-diam. */
+export const LATEST_APP_VERSION = "1.3.44";
 
 /** Lokasi APK di situs — diunduh lewat DownloadManager aplikasi (v1.1.0+) */
 export const APK_URL = "/agsi-app.apk";

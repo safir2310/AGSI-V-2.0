@@ -94,17 +94,18 @@ export default function UnduhChooser() {
       <div className="mt-3 flex items-start gap-2.5 rounded-2xl border border-amber-200 bg-amber-50 p-3.5">
         <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
         <p className="text-[11.5px] leading-relaxed text-amber-800">
-          <b>Apa yang baru di v{LATEST_APP_VERSION}?</b> NOTIFIKASI TETAP HIDUP
-          SAAT APLIKASI DITUTUP — layanan pemantau kini FOREGROUND SERVICE
-          resmi Android (tipe remoteMessaging): pesanan baru, pembayaran,
-          perubahan status &amp; chat CS tetap muncul di status bar walau
-          aplikasi di-swipe/tutup (dulu Android 12+ membekukan proses dan
-          notifikasi bisu). Kartu layanan "Notifikasi AGSI aktif" SENYAP —
-          tanpa suara &amp; terlipat di dasar baki; hilang sendiri saat push
-          FCM aktif. Sebelumnya (1.3.42): satu file = satu kartu unduhan
-          struk/laporan; (1.3.41) notifikasi langsung di status bar saat
-          aplikasi terbuka, tanpa popup dobel; Face ID / sidik jari; cetak
-          struk otomatis.
+          <b>Apa yang baru di v{LATEST_APP_VERSION}?</b> KARTU "AGSI AKTIF"
+          DISEMBUNYIKAN — di perangkat dengan push FCM aktif, kartu layanan
+          lenyap TOTAL: pemantau polling tidak jalan lagi (dicek langsung saat
+          aplikasi dibuka) karena notifikasi tetap masuk lewat push FCM walau
+          aplikasi ditutup; hanya perangkat tanpa push internet yang menyimpan
+          kartu senyap di dasar baki (tanpa suara) sebagai penyelamat
+          notifikasi — dan token yang lama gagal daftar kini dicoba ulang
+          otomatis. Sebelumnya (1.3.43): notifikasi tetap hidup saat aplikasi
+          ditutup via foreground service; (1.3.42): satu file = satu kartu
+          unduhan struk/laporan; (1.3.41): notifikasi langsung di status bar
+          saat aplikasi terbuka, tanpa popup dobel; Face ID / sidik jari;
+          cetak struk otomatis.
         </p>
       </div>
     </>
