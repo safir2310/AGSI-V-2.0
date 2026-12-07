@@ -5,11 +5,12 @@
  */
 
 /** Versi APK terbaru yang tersaji di /agsi-app.apk (sinkron dgn download/)
- *  1.3.41 — perbaikan notifikasi latar belakang: perangkat TANPA token FCM
- *  tidak lagi dibisukan (NotifPollerService tetap menyala & memberi tahu).
  *  1.3.42 — unduhan struk & laporan: kartu unduhan tidak lagi dobel di
- *  Android 8–9 (satu file = satu kartu "Unduhan selesai ✓" AGSI). */
-export const LATEST_APP_VERSION = "1.3.42";
+ *  Android 8–9 (satu file = satu kartu "Unduhan selesai ✓" AGSI).
+ *  1.3.43 — notifikasi TETAP MASUK saat aplikasi ditutup: pemantau kembali
+ *  FOREGROUND SERVICE (kartu senyap) — service biasa dibekukan Android 12+.
+ *  Halaman /unduh kini punya jalur iPhone (Tambahkan ke Layar Utama). */
+export const LATEST_APP_VERSION = "1.3.43";
 
 /** Lokasi APK di situs — diunduh lewat DownloadManager aplikasi (v1.1.0+) */
 export const APK_URL = "/agsi-app.apk";
