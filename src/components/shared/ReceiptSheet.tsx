@@ -8,7 +8,7 @@ import { formatPickup, type OrderData } from "@/lib/types";
 import { STORE_ADDRESS, STORE_PHONE } from "@/lib/store-info";
 import { isAgsiApp, pesanPerluPembaruan } from "@/lib/app-release";
 import {
-  nativeSaveFile,
+  nativeSaveFileAuto,
   nativeSaveSupported,
   nativeShareFile,
   nativeShareSupported,
@@ -76,7 +76,7 @@ async function saveStrukPdfWithFallback(
   let lastMsg = "";
   for (let attempt = 0; attempt < 2; attempt++) {
     if (attempt > 0) await new Promise((r) => setTimeout(r, 2500));
-    const saved = await nativeSaveFile(pdf, name, "application/pdf");
+    const saved = await nativeSaveFileAuto(pdf, name, "application/pdf");
     if (saved.ok) return { ok: true, viaShare: false, message: saved.message };
     lastMsg = saved.message;
     if (saved.message === "dibatalkan") return { ok: false, viaShare: false, message: "dibatalkan" };

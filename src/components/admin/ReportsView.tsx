@@ -21,7 +21,7 @@ import { useNoticeStore } from "@/lib/store";
 import { apiFetch } from "@/lib/api";
 import { formatIDR } from "@/lib/types";
 import { cn } from "@/lib/utils";
-import { nativePrintPage, nativePrintSupported, nativeSaveFile, nativeSaveSupported } from "@/lib/native-file";
+import { nativePrintPage, nativePrintSupported, nativeSaveFileAuto, nativeSaveSupported } from "@/lib/native-file";
 import { isAgsiApp, pesanPerluPembaruan } from "@/lib/app-release";
 
 type ReportData = {
@@ -422,7 +422,7 @@ export function ReportsView() {
    *  Aplikasi Android menandai penyimpanan dengan notifikasi unduhan di
    *  status bar (kartu "Unduhan selesai" bisa diketuk untuk membuka file). */
   const runCsvExport = async (name: string) => {
-    const res = await nativeSaveFile("\uFEFF" + buildReportCsv(), name, "text/csv");
+    const res = await nativeSaveFileAuto("\uFEFF" + buildReportCsv(), name, "text/csv");
     if (res.ok) {
       showNotice({
         type: "success",
@@ -448,7 +448,10 @@ export function ReportsView() {
       title: "Menyimpan Laporan…",
       message: "Laporan otomatis disimpan ke Unduhan/AGSI, lalu dialog cetak dibuka.",
     });
-    const saved = await nativeSaveFile(buildLaporanFileHtml(data, days), name, "text/html");
+    // v1.3.47 — kirim BERKEPING: laporan panjang melebihi batas argumen
+    // jembatan (±1 MB) dan mematikan renderer WebView ("Koneksi aplikasi
+    // terputus"). File tetap auto-save ke Unduhan/AGSI via jalur yang sama.
+    const saved = await nativeSaveFileAuto(buildLaporanFileHtml(data, days), name, "text/html");
     if (saved.ok) {
       showNotice({
         type: "success",
@@ -465,10 +468,14 @@ export function ReportsView() {
     }
     const printed = await nativePrintPage(`Laporan AGSI ${days} Hari`);
     if (!printed.ok) {
+      // v1.3.47 — file laporan SUDAH tersimpan aman → kegagalan dialog cetak
+      // bukan lagi error: cukup info cara mencetak dari File Manager.
       showNotice({
-        type: "error",
-        title: "Dialog Cetak Gagal",
-        message: printed.message || "Cetak tidak dapat dibuka — gunakan tombol Ekspor.",
+        type: "info",
+        autoCloseMs: 8000,
+        title: "Laporan Sudah Tersimpan ✓",
+        message:
+          "File laporan aman di Unduhan/AGSI. Dialog cetak tidak terbuka — buka file dari File Manager lalu pilih Cetak bila perlu.",
       });
     }
   };

@@ -23,7 +23,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { apiFetch } from "@/lib/api";
 import { useNoticeStore } from "@/lib/store";
-import { nativeSaveFile, nativeSaveSupported } from "@/lib/native-file";
+import { nativeSaveFileAuto, nativeSaveSupported } from "@/lib/native-file";
 import { formatDateTime } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -292,7 +292,7 @@ export function QrisManagerSheet({ open, onClose }: QrisManagerSheetProps) {
     // Di aplikasi Android: unduhan blob: tidak didukung WebView — simpan file
     // langsung ke folder Unduhan lewat jembatan native.
     if (nativeSaveSupported()) {
-      void nativeSaveFile(csv, name, "text/csv").then((res) => {
+      void nativeSaveFileAuto(csv, name, "text/csv").then((res) => {
         if (res.ok) {
           showNotice({
             type: "success",

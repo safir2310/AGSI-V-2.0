@@ -94,18 +94,15 @@ export default function UnduhChooser() {
       <div className="mt-3 flex items-start gap-2.5 rounded-2xl border border-amber-200 bg-amber-50 p-3.5">
         <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
         <p className="text-[11.5px] leading-relaxed text-amber-800">
-          <b>Apa yang baru di v{LATEST_APP_VERSION}?</b> TOTAL SENYAP —
-          notifikasi berjalan di latar belakang TANPA satu pun kartu/dialog
-          bagi pengguna: layanan pemantau dipensiunkan, notifikasi murni
-          lewat push Google (FCM prioritas tinggi, gaya WhatsApp) walau
-          aplikasi ditutup/di-swipe. Yang tampak bagi pengguna hanya dialog
-          "izinkan akses notifikasi" SAAT BUKA PERTAMA setelah pasang —
-          tanpa pengingat, popup, atau lompatan setelan lain setelahnya.
-          Notifikasi tak muncul? Pastikan izin notifikasi aktif (Pengaturan
-          ▸ Aplikasi ▸ AGSI ▸ Notifikasi) dan perangkat punya layanan
-          Google. Sebelumnya (1.3.45): registrasi push diulang otomatis;
-          (1.3.44): kartu disembunyikan di perangkat sehat push; (1.3.41):
-          Face ID / sidik jari, cetak struk otomatis.
+          <b>Apa yang baru di v{LATEST_APP_VERSION}?</b> PERBAIKAN CETAK
+          LAPORAN — "Dialog Cetak Gagal / Koneksi aplikasi terputus" saat
+          menekan Cetak (PDF) di halaman Laporan kini hilang: file besar
+          (laporan, poster) dikirim BERKEPING ke aplikasi sehingga tak pernah
+          menyentuh batas ±1 MB WebView, dan tetap AUTO-SAVE ke Unduhan/AGSI
+          tanpa dialog. Poster PNG yang dulu tersimpan rusak kini benar.
+          Sebelumnya (1.3.46): TOTAL SENYAP — tanpa kartu/dialog, izin
+          notifikasi hanya saat buka pertama; (1.3.41): Face ID / sidik
+          jari, cetak struk otomatis.
         </p>
       </div>
     </>

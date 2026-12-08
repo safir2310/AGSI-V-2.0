@@ -28,6 +28,11 @@ type NativeFileBridge = {
   printPage?: (cbId: string, title: string) => boolean;
   /** v1.3.28 — cetak FILE PDF via printer sistem (PdfPrintAdapter) */
   printPdf?: (cbId: string, base64: string, fileName: string) => boolean;
+  /** v1.3.47 — simpan dokumen besar BERKEPING (anti TransactionTooLarge) */
+  saveDocStart?: (cbId: string, fileName: string, mimeType: string) => boolean;
+  saveDocChunk?: (cbId: string, chunkB64: string) => boolean;
+  saveDocCommit?: (cbId: string) => boolean;
+  saveDocAbort?: (cbId: string) => boolean;
 };
 
 type NativeResult = { ok: boolean; message: string };
@@ -181,6 +186,59 @@ export function nativeSaveFile(
     "Waktu tunggu penyimpanan habis. Coba lagi.",
     BRIDGE_DEAD_MESSAGE,
   );
+}
+
+/** v1.3.47 — ukuran keping base64 (±180 ribu karakter ≈ 135 KB byte per
+ *  panggilan jembatan) — jauh di bawah batas transaksi Binder WebView ±1 MB,
+ *  renderer WebView tetap hidup. */
+const SAVE_DOC_CHUNK = 180_000;
+
+/**
+ * SIMPAN FILE OTOMATIS (v1.3.47 — perbaikan "Dialog Cetak Gagal / Koneksi
+ * aplikasi terputus" saat mencetak laporan): file besar (laporan HTML/PDF,
+ * poster PNG) dikirim ke native dalam KEPINGAN base64 via saveDocStart →
+ * saveDocChunk → saveDocCommit, lalu aplikasi menyimpannya OTOMATIS ke
+ * Unduhan/AGSI (MediaStore, Android 10+ tanpa dialog). Tidak ada lagi satu
+ * argumen jembatan >1 MB yang mematikan renderer WebView.
+ *
+ * rawBase64 = input sudah berbentuk base64 biner (mis. PNG dari
+ * canvas.toDataURL) → dikirim apa adanya. Dulu jalur lama meng-encode ganda
+ * base64 mentah → file PNG tersimpan rusak; kini benar.
+ *
+ * APK lama (<1.3.47, tanpa saveDocStart) jatuh ke jalur lama single-shot —
+ * hanya aman untuk file kecil, jadi tetap sarankan perbarui aplikasi.
+ */
+export function nativeSaveFileAuto(
+  text: string,
+  fileName: string,
+  mimeType: string,
+  rawBase64 = false,
+): Promise<NativeResult> {
+  const bridge = appFileBridge();
+  const start = bridge?.saveDocStart;
+  const chunk = bridge?.saveDocChunk;
+  const commit = bridge?.saveDocCommit;
+  const b64 = rawBase64 ? text : utf8ToBase64(text);
+  if (start && chunk && commit) {
+    const cbId = `doc_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    return callBridgeWithCallback(
+      cbId,
+      (id) => {
+        if (!start(id, fileName, mimeType)) throw new Error("start gagal");
+        for (let i = 0; i < b64.length; i += SAVE_DOC_CHUNK) {
+          if (!chunk(id, b64.slice(i, i + SAVE_DOC_CHUNK))) throw new Error("keping gagal");
+        }
+        if (!commit(id)) throw new Error("commit gagal");
+      },
+      180_000,
+      "Waktu tunggu penyimpanan habis. Coba lagi.",
+      // Lemparan di tengah kepingan (start/chunk/commit false atau bridge
+      // mati) → buffer native bisa tertinggal; hasil untuk pemanggil sama:
+      // pesan gagal yang menjelaskan, bukan popup "koneksi terputus".
+      "Penyimpanan dokumen terputus di tengah jalan. Coba sekali lagi.",
+    );
+  }
+  return nativeSaveFile(text, fileName, mimeType);
 }
 
 /**

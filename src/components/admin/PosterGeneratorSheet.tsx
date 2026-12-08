@@ -22,7 +22,7 @@ import {
 } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 import { useNoticeStore } from "@/lib/store";
-import { nativeSaveFile, nativeSaveSupported } from "@/lib/native-file";
+import { nativeSaveFileAuto, nativeSaveSupported } from "@/lib/native-file";
 import { formatIDR, formatVoucherValue, type Product, type VoucherInfo } from "@/lib/types";
 import { STORE_HOURS, STORE_PHONE } from "@/lib/store-info";
 import { cn } from "@/lib/utils";
@@ -979,10 +979,11 @@ export function PosterGeneratorSheet({ open, onClose }: { open: boolean; onClose
       const base64 = dataUrl.split(",")[1] ?? "";
       const name = `AGSI-${state.kind}-${Date.now()}.png`;
       // Di aplikasi Android: simpan via jembatan native (folder Unduhan/AGSI).
-      // Di browser: unduhan biasa. PNG base64 → nativeSaveFile menerima teks,
-      // jadi kirim sebagai base64 mentah dengan nama file .png.
+      // Di browser: unduhan biasa. v1.3.47 — PNG base64 mentah dikirim apa
+      // adanya (rawBase64=true, dulu ter-encode ganda → file rusak) dan
+      // berkeping agar poster besar tidak mematikan renderer WebView.
       if (nativeSaveSupported()) {
-        const res = await nativeSaveFile(base64, name, "image/png");
+        const res = await nativeSaveFileAuto(base64, name, "image/png", true);
         if (res.ok) {
           showNotice({
             type: "success",
