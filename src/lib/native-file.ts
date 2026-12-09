@@ -242,6 +242,63 @@ export function nativeSaveFileAuto(
 }
 
 /**
+ * SHARE SHEET untuk PWA/iOS (permintaan pemilik: "iOS: gunakan Files /
+ * Share Sheet dengan opsi Save to Files") — Web Share API Level 2: FILE
+ * ikut dibagikan → di iOS Safari/PWA lembar bagikan memuat opsi
+ * "Save to Files" (aplikasi Files), AirPrint, WhatsApp, email, dsb.
+ *
+ * fallbackDownload=true → bila berbagi file tak didukung (browser desktop
+ * tanpa share target, iOS < 15) jatuh ke unduhan blob biasa — di iOS file
+ * pun tetap masuk Files ▸ Unduhan. rawBase64=true untuk base64 biner
+ * (mis. PNG poster) — sama seperti nativeSaveFileAuto.
+ *
+ * Hanya untuk jalur BROWSER/PWA — di dalam aplikasi Android tetap pakai
+ * nativeSaveFileAuto (MediaStore Unduhan/AGSI) / nativeShareFile.
+ */
+export async function webShareFile(
+  content: string,
+  fileName: string,
+  mimeType: string,
+  rawBase64 = false,
+  fallbackDownload = true,
+): Promise<"shared" | "cancelled" | "downloaded" | "unsupported" | "failed"> {
+  let blob: Blob;
+  if (rawBase64) {
+    const bin = atob(content);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    blob = new Blob([bytes], { type: mimeType });
+  } else {
+    blob = new Blob([content], { type: mimeType });
+  }
+  const file = new File([blob], fileName, { type: mimeType });
+  try {
+    if (typeof navigator !== "undefined" && navigator.canShare?.({ files: [file] })) {
+      await navigator.share({ files: [file], title: fileName });
+      return "shared";
+    }
+  } catch (e) {
+    // Pengguna menutup lembar bagikan → AbortError, bukan kegagalan.
+    if ((e as DOMException)?.name === "AbortError") return "cancelled";
+    // share gagal (target tak valid dsb.) → jatuh ke jalur unduhan di bawah
+  }
+  if (!fallbackDownload) return "unsupported";
+  try {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = fileName;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 15_000);
+    return "downloaded";
+  } catch {
+    return "failed";
+  }
+}
+
+/**
  * BAGIKAN file (teks, atau string PDF mentah dari buildStrukPdf) lewat lembar
  * bagikan Android (ACTION_SEND via FileProvider, cache aplikasi) — jalur
  * fallback ANTI-GAGAL untuk nativeSaveFile (v1.3.27): bebas galat izin/
