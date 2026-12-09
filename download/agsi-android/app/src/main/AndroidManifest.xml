@@ -22,10 +22,15 @@
          optimasi baterai" diminta LANGSUNG saat aplikasi dibuka. -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- Hidupkan layanan pemantau sejak HP dinyalakan (BootReceiver).
-         v1.3.33: izin FOREGROUND_SERVICE(_SPECIAL_USE) DIHAPUS lagi —
-         layanan kembali service BIASA TANPA kartu notifikasi (permintaan
-         pemilik: APK tanpa kredensial Firebase terlihat bersih). -->
+         v1.3.43 — layanan pemantau kembali FOREGROUND SERVICE (permintaan
+         pemilik: "notifikasi saat aplikasi tertutup tetap berjalan dan
+         muncul di android notif"): service biasa dibekukan Android 12+ begitu
+         aplikasi ditutup → polling berhenti → notifikasi bisu. FOREGROUND_
+         SERVICE_REMOTE_MESSAGING = tipe khusus penerima pesan dari server —
+         tanpa batas durasi; kartu layanan dibuat senyap (IMPORTANCE_MIN). -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_REMOTE_MESSAGING" />
     <!-- Penyimpanan (v1.3.7): struk & laporan disimpan LANGSUNG ke folder
          Unduhan/AGSI di Android 8–9 (Android 10+ memakai MediaStore — tanpa
          izin). maxSdkVersion 32: Android 13+ memakai izin granular &
@@ -96,12 +101,14 @@
 
         <!-- Pemantau notifikasi latar belakang: polling ringan API AGSI
              tiap ±45 detik selama aplikasi ditutup — pesanan baru, update
-             status & chat muncul sebagai notifikasi layar. v1.3.33: service
-             BIASA TANPA notifikasi (kartu "AGSI aktif" dihapus — permintaan
-             pemilik); start dari aplikasi yang di depan + BootReceiver. -->
+             status & chat muncul sebagai notifikasi layar. v1.3.43: FOREGROUND
+             SERVICE (remoteMessaging) agar TETAP HIDUP saat aplikasi ditutup —
+             kartu "Notifikasi AGSI aktif" senyap (IMPORTANCE_MIN, dasar baki);
+             bila FCM aktif & token ada, layanan berhenti sendiri + kartu hilang. -->
         <service
             android:name=".NotifPollerService"
-            android:exported="false" />
+            android:exported="false"
+            android:foregroundServiceType="remoteMessaging" />
 
         <!-- BOOT: HP dinyalakan ulang → layanan pemantau hidup lagi tanpa
              menunggu aplikasi dibuka (dalam jendela allowlist sementara

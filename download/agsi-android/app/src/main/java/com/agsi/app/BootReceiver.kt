@@ -5,19 +5,12 @@ import android.content.Context
 import android.content.Intent
 
 /**
- * Penerima BOOT_COMPLETED (v1.3.31, diperbarui v1.3.33).
+ * Penerima BOOT_COMPLETED (v1.3.31).
  *
- * Segera setelah HP dinyalakan ulang, layanan pemantau berjalan lagi TANPA
- * menunggu aplikasi dibuka — notifikasi pesanan tetap terpantau sejak awal
- * (TANPA kartu notifikasi: kartu "AGSI aktif" dihapus sejak v1.3.33 —
- * permintaan pemilik: aplikasi tanpa kredensial Firebase terlihat bersih).
- * Saklar "Berjalan di Latar Belakang" (Profil ▸ Notifikasi Push) dihormati:
- * isEnabled false → tidak ada start sama sekali.
- *
- * startService dari receiver BOOT_COMPLETED sah selama jendela allowlist
- * sementara (beberapa detik setelah boot); sebagian OEM lebih ketat — bila
- * gagal, layanan tetap hidup begitu aplikasi dibuka pertama kali
- * (MainActivity.onCreate → startIfEnabled).
+ * v1.3.46 — pemantau FGS DIPENSIUNKAN (permintaan pemilik: latar belakang
+ * total senyap, kartu apa pun tidak pernah muncul): startIfEnabled kini
+ * no-op, jadi boot tidak memulai layanan apa pun. Notifikasi latar belakang
+ * berjalan murni lewat push Google (FCM) yang tidak butuh receiver boot.
  */
 class BootReceiver : BroadcastReceiver() {
 
@@ -31,8 +24,7 @@ class BootReceiver : BroadcastReceiver() {
             try {
                 NotifPollerService.startIfEnabled(context)
             } catch (_: Exception) {
-                // Beberapa OEM membatasi start dari boot — layanan tetap
-                // berjalan begitu aplikasi dibuka pertama kali (MainActivity).
+                // tidak pernah melempar — startIfEnabled no-op sejak v1.3.46
             }
         }
     }

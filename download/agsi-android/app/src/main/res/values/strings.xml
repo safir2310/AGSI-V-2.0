@@ -48,9 +48,9 @@
     <string name="channel_chat_name">Pesan Chat</string>
     <string name="channel_chat_desc">Pesan baru dari CS AGSI dan pesan pelanggan baru</string>
     <string name="channel_service_name">Layanan Latar Belakang</string>
-    <string name="channel_service_desc">Menjaga notifikasi pesanan &amp; chat tetap berjalan walau aplikasi ditutup (tersembunyi — tidak menampilkan notifikasi)</string>
-    <string name="notif_service_title">Notifikasi AGSI aktif</string>
-    <string name="notif_service_text">Pesanan &amp; chat dipantau di latar belakang — banner muncul walau aplikasi ditutup</string>
+    <string name="channel_service_desc">Kartu senyap pemantau notifikasi — tanpa suara, terlipat di dasar baki; hilang sendiri saat push FCM aktif (v1.3.44)</string>
+    <string name="notif_service_title">AGSI aktif</string>
+    <string name="notif_service_text">Notifikasi pesanan &amp; chat tetap masuk walau aplikasi ditutup</string>
 
     <!-- Izin berjalan di latar belakang (v1.3.26 — dialog milik aplikasi,
          teks pendek sesuai permintaan pemilik: satu kalimat tanpa penjelasan) -->

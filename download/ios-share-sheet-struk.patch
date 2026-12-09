@@ -1,0 +1,215 @@
+diff --git a/src/components/shared/ReceiptSheet.tsx b/src/components/shared/ReceiptSheet.tsx
+index e733ded..4aa2c3d 100644
+--- a/src/components/shared/ReceiptSheet.tsx
++++ b/src/components/shared/ReceiptSheet.tsx
+@@ -14,6 +14,7 @@ import {
+   nativeShareSupported,
+   nativePrintPdf,
+   nativePrintPdfSupported,
++  webShareFile,
+ } from "@/lib/native-file";
+ import { buildStrukPdf } from "@/lib/struk-pdf";
+ import { useNoticeStore } from "@/lib/store";
+@@ -213,30 +214,6 @@ function buildStrukHtml(d: ReceiptData): string {
+   return `<style>${STRUK_CSS}</style>\n${buildStrukBody(d)}`;
+ }
+ 
+-/** File struk mandiri untuk disimpan — nama file & <title> memakai KODE STRUK
+- *  sehingga file bisa dibuka & dicetak ulang kapan saja, dan bila dicetak
+- *  lalu disimpan sebagai PDF, nama PDF-nya pun kode struk. */
+-function buildStrukFileHtml(d: ReceiptData): string {
+-  return `<!DOCTYPE html>
+-<html lang="id">
+-<head>
+-<meta charset="utf-8" />
+-<meta name="viewport" content="width=device-width, initial-scale=1" />
+-<title>Struk ${esc(d.code)}</title>
+-<style>${STRUK_CSS}
+-  body { background: #f5f5f4; margin: 0; padding: 20px 8px; }
+-  @media print {
+-    body { background: #fff; padding: 0; }
+-    @page { margin: 5mm; }
+-  }
+-</style>
+-</head>
+-<body>
+-${buildStrukBody(d)}
+-</body>
+-</html>`;
+-}
+-
+ /* ================== KOMPONEN SHEET ================== */
+ 
+ /** Satu baris "label .... nilai" gaya struk */
+@@ -357,21 +334,41 @@ export function ReceiptSheet({ open, onClose, order }: ReceiptSheetProps) {
+       });
+       return;
+     }
+-    try {
+-      const prevTitle = document.title;
+-      document.title = `Struk ${order.code}`;
+-      const restoreTitle = () => {
+-        document.title = prevTitle;
+-      };
+-      // afterprint = dialog print ditutup (untuk browser yang print() non-modal)
+-      window.addEventListener("afterprint", restoreTitle, { once: true });
+-      window.print();
+-      // print() bersifat modal di mayoritas browser — pulihkan judul setelah
+-      // kembali. Aman dipanggil dua kali (idempoten).
+-      restoreTitle();
+-    } catch {
+-      // sebagian webview memblokir print() — pengguna bisa pakai menu cetak browser
+-    }
++    // v1.3.48-web — iOS/PWA: Share Sheet dengan FILE PDF (opsi "Save to
++    // Files" / AirPrint) lebih andal daripada window.print() yang di PWA
++    // iOS sering terbatas. Desktop/perangkat tanpa dukungan berbagi file →
++    // window.print() portal seperti sebelumnya.
++    void (async () => {
++      const name = strukFileName(d.code, "pdf");
++      const how = await webShareFile(buildStrukPdf(d), name, "application/pdf", false, false);
++      if (how === "shared") {
++        showNotice({
++          type: "success",
++          autoCloseMs: 6500,
++          title: "Struk Siap ✓",
++          message:
++            'Lembar bagikan terbuka — pilih "Save to Files" untuk menyimpan ke Files, atau pilih printer untuk mencetak.',
++        });
++        return;
++      }
++      if (how === "cancelled") return; // pengguna menutup lembar bagikan — senyap
++      // unsupported/failed → jalur cetak portal browser
++      try {
++        const prevTitle = document.title;
++        document.title = `Struk ${order.code}`;
++        const restoreTitle = () => {
++          document.title = prevTitle;
++        };
++        // afterprint = dialog print ditutup (untuk browser yang print() non-modal)
++        window.addEventListener("afterprint", restoreTitle, { once: true });
++        window.print();
++        // print() bersifat modal di mayoritas browser — pulihkan judul setelah
++        // kembali. Aman dipanggil dua kali (idempoten).
++        restoreTitle();
++      } catch {
++        // sebagian webview memblokir print() — pengguna bisa pakai menu cetak browser
++      }
++    })();
+   };
+ 
+   /** Simpan struk sebagai file PDF bernama KODE STRUK, contoh:
+@@ -396,25 +393,27 @@ export function ReceiptSheet({ open, onClose, order }: ReceiptSheetProps) {
+       });
+       return;
+     }
+-    const name = strukFileName(d.code, "html");
+-    try {
+-      const blob = new Blob([buildStrukFileHtml(d)], { type: "text/html;charset=utf-8" });
+-      const url = URL.createObjectURL(blob);
+-      const a = document.createElement("a");
+-      a.href = url;
+-      a.download = name;
+-      document.body.appendChild(a);
+-      a.click();
+-      a.remove();
+-      setTimeout(() => URL.revokeObjectURL(url), 15_000);
+-    } catch {
+-      // Webview ketat bisa memblokir unduhan blob — pengguna tetap bisa
+-      // menyimpan lewat dialog print ("Simpan sebagai PDF", nama = kode struk).
+-    }
+-    // Umpan balik nama file yang tersimpan (muncul ±4 detik)
+-    if (savedTimer.current) clearTimeout(savedTimer.current);
+-    setSavedAs(name);
+-    savedTimer.current = setTimeout(() => setSavedAs(null), 4000);
++    // v1.3.48-web — PDF BENERAN + Share Sheet (permintaan pemilik): iOS →
++    // lembar bagikan berisi "Save to Files" (aplikasi Files); browser tanpa
++    // dukungan berbagi file → unduhan blob PDF biasa. Dulu: unduhan blob
++    // HTML (bukan PDF) tanpa Share Sheet.
++    const name = strukFileName(d.code, "pdf");
++    void webShareFile(buildStrukPdf(d), name, "application/pdf").then((how) => {
++      if (how === "cancelled" || how === "failed") return; // senyap — tanpa klaim palsu
++      if (how === "shared") {
++        showNotice({
++          type: "success",
++          autoCloseMs: 6500,
++          title: "Struk Siap ✓",
++          message:
++            'Lembar bagikan terbuka — pilih "Save to Files" untuk menyimpan ke Files, atau bagikan via WhatsApp/email.',
++        });
++      }
++      // Umpan balik nama file yang tersimpan (muncul ±4 detik)
++      if (savedTimer.current) clearTimeout(savedTimer.current);
++      setSavedAs(name);
++      savedTimer.current = setTimeout(() => setSavedAs(null), 4000);
++    });
+   };
+ 
+   /** Tangga anti-gagal v1.3.27 (simpan → coba lagi → lembar bagikan) —
+diff --git a/src/lib/native-file.ts b/src/lib/native-file.ts
+index 0232bb6..30ab598 100644
+--- a/src/lib/native-file.ts
++++ b/src/lib/native-file.ts
+@@ -241,6 +241,63 @@ export function nativeSaveFileAuto(
+   return nativeSaveFile(text, fileName, mimeType);
+ }
+ 
++/**
++ * SHARE SHEET untuk PWA/iOS (permintaan pemilik: "iOS: gunakan Files /
++ * Share Sheet dengan opsi Save to Files") — Web Share API Level 2: FILE
++ * ikut dibagikan → di iOS Safari/PWA lembar bagikan memuat opsi
++ * "Save to Files" (aplikasi Files), AirPrint, WhatsApp, email, dsb.
++ *
++ * fallbackDownload=true → bila berbagi file tak didukung (browser desktop
++ * tanpa share target, iOS < 15) jatuh ke unduhan blob biasa — di iOS file
++ * pun tetap masuk Files ▸ Unduhan. rawBase64=true untuk base64 biner
++ * (mis. PNG poster) — sama seperti nativeSaveFileAuto.
++ *
++ * Hanya untuk jalur BROWSER/PWA — di dalam aplikasi Android tetap pakai
++ * nativeSaveFileAuto (MediaStore Unduhan/AGSI) / nativeShareFile.
++ */
++export async function webShareFile(
++  content: string,
++  fileName: string,
++  mimeType: string,
++  rawBase64 = false,
++  fallbackDownload = true,
++): Promise<"shared" | "cancelled" | "downloaded" | "unsupported" | "failed"> {
++  let blob: Blob;
++  if (rawBase64) {
++    const bin = atob(content);
++    const bytes = new Uint8Array(bin.length);
++    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
++    blob = new Blob([bytes], { type: mimeType });
++  } else {
++    blob = new Blob([content], { type: mimeType });
++  }
++  const file = new File([blob], fileName, { type: mimeType });
++  try {
++    if (typeof navigator !== "undefined" && navigator.canShare?.({ files: [file] })) {
++      await navigator.share({ files: [file], title: fileName });
++      return "shared";
++    }
++  } catch (e) {
++    // Pengguna menutup lembar bagikan → AbortError, bukan kegagalan.
++    if ((e as DOMException)?.name === "AbortError") return "cancelled";
++    // share gagal (target tak valid dsb.) → jatuh ke jalur unduhan di bawah
++  }
++  if (!fallbackDownload) return "unsupported";
++  try {
++    const url = URL.createObjectURL(blob);
++    const a = document.createElement("a");
++    a.href = url;
++    a.download = fileName;
++    document.body.appendChild(a);
++    a.click();
++    a.remove();
++    setTimeout(() => URL.revokeObjectURL(url), 15_000);
++    return "downloaded";
++  } catch {
++    return "failed";
++  }
++}
++
+ /**
+  * BAGIKAN file (teks, atau string PDF mentah dari buildStrukPdf) lewat lembar
+  * bagikan Android (ACTION_SEND via FileProvider, cache aplikasi) — jalur

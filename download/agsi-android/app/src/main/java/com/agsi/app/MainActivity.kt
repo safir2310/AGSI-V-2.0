@@ -33,6 +33,9 @@ import android.provider.MediaStore
 import android.provider.Settings
 import android.util.Base64
 import android.util.Log
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
@@ -188,8 +191,9 @@ class MainActivity : AppCompatActivity() {
      *  tanpa perlu membuka Profil → Notifikasi Push. */
     private val notifPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            // v1.3.46 — ditolak → TANPA reaksi apa pun (senyap); pengguna
+            // bisa mengaktifkan ulang manual lewat setelan sistem.
             if (granted) PushRegistrar.syncRegistration(this)
-            else onNotifPermissionDenied()
         }
 
     /** Hasil dialog izin lokasi — balas callback geolokasi WebView yang menunggu.
@@ -308,9 +312,11 @@ class MainActivity : AppCompatActivity() {
         // DIHAPUS TOTAL. Notifikasi tetap berjalan penuh tanpa konfirmasi:
         // push FCM prioritas tinggi membangunkan perangkat lewat Google
         // Play services (jalur itu tidak dibatasi Doze), NotifPollerService
-        // START_STICKY dihidupkan ulang sistem & BootReceiver sejak HP
-        // menyala. Pengecualian baterai (penguat opsional) tetap satu
-        // ketukan manual "Izinkan Baterai" di Profil → Notifikasi Push.
+        // kini FOREGROUND SERVICE (v1.3.43 — tetap hidup saat aplikasi
+        // ditutup, kartu senyap di dasar baki) + START_STICKY dihidupkan
+        // ulang sistem & BootReceiver sejak HP menyala. Pengecualian baterai
+        // (penguat opsional) tetap satu ketukan manual "Izinkan Baterai" di
+        // Profil → Notifikasi Push.
         // Layar buka kunci biometrik — hanya saat aplikasi benar-benar baru
         // dibuka (bukan rotasi/rekreasi) dan sesi login masih tersimpan.
         maybeShowLockGate(savedInstanceState == null)
@@ -1068,6 +1074,79 @@ class MainActivity : AppCompatActivity() {
             resolveBridge(cbId, false, "data file tidak valid")
             return
         }
+        saveFileBytesToDownloads(cbId, bytes, fileName, mimeType)
+    }
+
+    // ==================== Simpan dokumen besar berkeping (v1.3.47) ====================
+    // Laporan HTML/PDF & poster PNG bisa MELEBIHI batas transaksi Binder WebView
+    // (±1 MB per argumen jembatan) — renderer WebView mati dan halaman menampilkan
+    // "Dialog Cetak Gagal / Koneksi aplikasi terputus" (screenshot pemilik,
+    // tombol Cetak (PDF) laporan). Solusi: web mengirim base64 dalam KEPINGAN
+    // kecil (±180 ribu karakter per panggilan): saveDocStart → saveDocChunk
+    // (berulang) → saveDocCommit → buffer diterjemahkan lalu masuk jalur simpan
+    // yang sama persis (MediaStore Unduhan/AGSI + toast + kartu unduhan).
+    // saveDocAbort membersihkan buffer bila web batal / waktu tunggu habis.
+
+    private class PendingDoc(val fileName: String, val mimeType: String) {
+        val b64 = StringBuilder()
+    }
+
+    private val saveDocs = ConcurrentHashMap<String, PendingDoc>()
+
+    private val saveDocExecutor: ExecutorService = Executors.newSingleThreadExecutor()
+
+    /** Mulai sesi simpan berkeping — dipanggil web (AgsiNative.saveDocStart). */
+    fun saveDocStart(cbId: String, fileName: String, mimeType: String): Boolean {
+        if (saveDocs.size >= 4) saveDocs.clear() // pengaman memori — buang sesi mandek
+        saveDocs[cbId] = PendingDoc(fileName, mimeType)
+        return true
+    }
+
+    /** Satu keping base64 (jauh di bawah batas Binder). false = sesi tak ada / buffer penuh. */
+    fun saveDocChunk(cbId: String, chunk: String): Boolean {
+        val doc = saveDocs[cbId] ?: return false
+        if (doc.b64.length + chunk.length > 48_000_000) {
+            saveDocs.remove(cbId)
+            return false
+        }
+        doc.b64.append(chunk)
+        return true
+    }
+
+    /** Batal / bersihkan sesi — dipanggil web bila gagal di tengah jalan. */
+    fun saveDocAbort(cbId: String) {
+        saveDocs.remove(cbId)
+    }
+
+    /** Gabungkan kepingan, terjemahkan, lalu simpan via jalur simpan biasa. */
+    fun saveDocCommit(cbId: String) {
+        val doc = saveDocs.remove(cbId)
+        if (doc == null) {
+            resolveBridge(cbId, false, "sesi simpan tidak ditemukan")
+            return
+        }
+        saveDocExecutor.execute {
+            val bytes = try {
+                Base64.decode(doc.b64.toString(), Base64.DEFAULT)
+            } catch (e: Exception) {
+                Log.w(TAG, "Base64 kepingan tidak valid", e)
+                resolveBridge(cbId, false, "data file tidak valid")
+                return@execute
+            }
+            runOnUiThread {
+                saveFileBytesToDownloads(cbId, bytes, doc.fileName, doc.mimeType)
+            }
+        }
+    }
+
+    /** Jalur simpan yang dipakai saveFileToDownloads (base64 langsung) DAN
+     *  saveDocCommit (kepingan) — MediaStore Unduhan/AGSI + fallback SAF. */
+    private fun saveFileBytesToDownloads(
+        cbId: String,
+        bytes: ByteArray,
+        fileName: String,
+        mimeType: String,
+    ) {
         // v1.3.28 — notifikasi unduhan di status bar: kartu "Mengunduh…"
         // langsung tampil (permintaan pemilik), diperbarui jadi "selesai"
         // saat file tertulis.
@@ -1194,8 +1273,14 @@ class MainActivity : AppCompatActivity() {
      * v1.3.32 — registrasi file yang sudah ditulis ke DownloadManager SISTEM
      * (DownloadManager.addCompletedDownload — API resmi Android untuk
      * mendaftarkan file hasil unduhan manual): file tampil di daftar Unduhan
-     * sistem dan bila showNotification=true sistem ikut menampilkan kartu
-     * "Unduhan selesai" di status bar.
+     * sistem (aplikasi Files/Unduhan).
+     *
+     * v1.3.42 — showNotification=FALSE (PERBAIKAN KARTU DOBEL, Android 8–9):
+     * dulu sistem juga menampilkan kartu "Unduhan selesai" miliknya di status
+     * bar, padahal DownloadNotifier.completed() SUDAH menampilkan kartu AGSI
+     * untuk unduhan yang sama → dua kartu per satu file. Kini registrasi
+     * hanya mendaftarkan file ke daftar Unduhan; satu-satunya kartu notifikasi
+     * tetap kartu AGSI (seragam: tap membuka file, warna AGSI).
      *
      * Hanya untuk Android 8–9 (jalur File langsung Unduhan/AGSI); di Android
      * 10+ file tersimpan via MediaStore.Downloads yang sudah otomatis tampak
@@ -1209,12 +1294,12 @@ class MainActivity : AppCompatActivity() {
             val dm = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
             dm.addCompletedDownload(
                 file.name,
-                "AGSI — struk & laporan", // deskripsi kartu unduhan sistem
-                true, // tampil di UI Unduhan (aplikasi Files / Unduhan)
+                "AGSI — struk & laporan", // deskripsi di daftar Unduhan sistem
+                false, // v1.3.42 — TANPA kartu sistem (kartu AGSI sudah tampil — anti dobel)
                 mimeType,
                 file.absolutePath,
                 file.length(),
-                true, // sistem menampilkan notifikasi unduhan selesai di status bar
+                true, // diteruskan ke media scanner → tampak di aplikasi Files/Unduhan
             )
         } catch (e: Exception) {
             Log.w(TAG, "Registrasi DownloadManager sistem gagal — file tetap tersimpan", e)
@@ -1493,69 +1578,35 @@ class MainActivity : AppCompatActivity() {
     // ==================== Notifikasi ====================
 
     /**
-     * Minta izin notifikasi secara AKTIF agar notifikasi tampil MAKSIMAL:
-     *  - Android 13+ (API 33): izin runtime POST_NOTIFICATIONS WAJIB diminta —
-     *    tanpa ini notifikasi BISU total walau channel & FCM benar. Dialog
-     *    sistem diminta SETIAP aplikasi dibuka selama belum disetujui; bila
-     *    user menolak permanen, hasil "ditolak" kembali instan → jebakan
-     *    pengingat via notifPermissionLauncher (popup + pintasan setelan).
-     *  - Semua versi: bila notifikasi dimatikan lewat setelan sistem
-     *    (Pengaturan ▸ Aplikasi ▸ AGSI ▸ Notifikasi), tampilkan penjelasan
-     *    + pintasan langsung ke setelan notifikasi aplikasi.
+     * v1.3.46 — IZIN NOTIFIKASI SEKALI SAJA di buka pertama (permintaan
+     * pemilik: "hanya muncul izinkan akses notifikasi saat install pertama").
+     * Android 13+ (API 33): dialog sistem POST_NOTIFICATIONS tampil HANYA
+     * bila belum pernah diminta (tanda di prefs) — tanpa pengingat
+     * berikutnya, tanpa popup penjelasan, tanpa lompatan otomatis ke setelan.
+     * Bila pengguna menolak, notifikasi dapat diaktifkan manual lewat
+     * setelan sistem kapan saja.
      */
     private fun ensureNotificationPermission() {
+        val prefs = getSharedPreferences("agsi_prefs", Context.MODE_PRIVATE)
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) !=
             PackageManager.PERMISSION_GRANTED
         ) {
+            if (prefs.getBoolean("notif_perm_asked", false)) return
+            prefs.edit().putBoolean("notif_perm_asked", true).apply()
             notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-            return
-        }
-        // Izin runtime sudah OK (atau < Android 13) — cek saklar notifikasi
-        // di setelan sistem yang bisa dimatikan user kapan saja. Ditunda
-        // sedetik agar tidak berebut dengan gate kunci biometrik saat start.
-        mainHandler.postDelayed(
-            {
-                val nm = getSystemService(NotificationManager::class.java)
-                if (nm != null && !nm.areNotificationsEnabled()) maybeShowNotifNudge()
-            },
-            1200L
-        )
-    }
-
-    /** Popup penjelasan "kenapa notifikasi penting" + tombol pintasan ke
-     *  setelan notifikasi aplikasi — dibatasi 1× per 24 jam (SharedPreferences)
-     *  agar tidak mengganggu, tetapi terus mengingatkan selama belum aktif. */
-    private fun maybeShowNotifNudge() {
-        val prefs = getSharedPreferences("agsi_prefs", Context.MODE_PRIVATE)
-        val last = prefs.getLong("notif_nudge_at", 0L)
-        if (System.currentTimeMillis() - last < 24 * 60 * 60 * 1000L) return
-        prefs.edit().putLong("notif_nudge_at", System.currentTimeMillis()).apply()
-        AlertDialog.Builder(this)
-            .setTitle(R.string.notif_perm_title)
-            .setMessage(R.string.notif_perm_message)
-            .setPositiveButton(R.string.notif_perm_open_settings) { _, _ ->
-                openAppNotificationSettings()
-            }
-            .setNegativeButton(R.string.notif_perm_later, null)
-            .show()
-    }
-
-    /** Izin notifikasi DITOLAK pengguna (v1.3.8 — permintaan pemilik: izin
-     *  langsung ke pengaturan). Penolakan PERTAMA → popup penjelasan instan
-     *  (tanpa menunggu 24 jam) + tombol pintasan setelan; penolakan KEDUA
-     *  dst → LANGSUNG buka setelan notifikasi aplikasi (dibatasi 1×/24 jam
-     *  agar tidak mengganggu). */
-    private fun onNotifPermissionDenied() {
-        val prefs = getSharedPreferences("agsi_prefs", Context.MODE_PRIVATE)
-        val denials = prefs.getInt("notif_denied_count", 0) + 1
-        prefs.edit().putInt("notif_denied_count", denials).apply()
-        if (denials >= 2) {
-            openAppNotificationSettings(minIntervalMs = 24 * 60 * 60 * 1000L)
-        } else {
-            maybeShowNotifNudge()
         }
     }
+
+    // v1.3.46 — popup penjelasan/pengingat notifikasi ("nudge" 1×/24 jam)
+    // DIHAPUS: satu-satunya dialog bagi pengguna adalah dialog izin sistem
+    // di buka pertama (permintaan pemilik — aplikasi senyap, tanpa
+    // pemberitahuan lain). Aktivasi ulang manual lewat setelan sistem.
+
+    /** Izin notifikasi DITOLAK pengguna — v1.3.46: tanpa reaksi apa pun
+     *  (dulu popup instan lalu lompatan otomatis ke setelan 1×/24 jam —
+     *  dihapus agar aplikasi total senyap). */
+    private fun onNotifPermissionDenied() = Unit
 
     /** Buka setelan notifikasi aplikasi (Pengaturan ▸ Aplikasi ▸ AGSI ▸
      *  Notifikasi). minIntervalMs membatasi frekuensi lompatan OTOMATIS

@@ -192,6 +192,48 @@ class AgsiNativeBridge(
         }
     }
 
+    // ==================== SIMPAN DOKUMEN BESAR BERKEPING (v1.3.47) ====================
+    // Laporan HTML/PDF & poster PNG bisa melebihi batas transaksi Binder WebView
+    // (±1 MB per argumen) → renderer mati "Koneksi aplikasi terputus". Web
+    // memecah base64 jadi kepingan ±180 ribu karakter: saveDocStart →
+    // saveDocChunk (berulang) → saveDocCommit (hasil via __agsiNativeResult)
+    // — file masuk Unduhan/AGSI lewat jalur simpan yang sama (MediaStore +
+    // toast + kartu unduhan). saveDocAbort = bersihkan buffer bila web batal.
+
+    /** Mulai sesi simpan berkeping — panggil SEBELUM saveDocChunk. */
+    @JavascriptInterface
+    fun saveDocStart(cbId: String, fileName: String, mimeType: String): Boolean {
+        val activity = hostProvider() ?: return false
+        return activity.saveDocStart(
+            cbId,
+            fileName.ifBlank { "agsi-dokumen" },
+            mimeType.ifBlank { "application/octet-stream" },
+        )
+    }
+
+    /** Satu keping base64 — panggil berulang sampai habis. */
+    @JavascriptInterface
+    fun saveDocChunk(cbId: String, chunkB64: String): Boolean {
+        val activity = hostProvider() ?: return false
+        return activity.saveDocChunk(cbId, chunkB64)
+    }
+
+    /** Selesai — buffer digabung & disimpan; hasil via __agsiNativeResult. */
+    @JavascriptInterface
+    fun saveDocCommit(cbId: String): Boolean {
+        val activity = hostProvider() ?: return false
+        activity.saveDocCommit(cbId)
+        return true
+    }
+
+    /** Batal — web memanggil bila gagal di tengah jalan (bersihkan buffer). */
+    @JavascriptInterface
+    fun saveDocAbort(cbId: String): Boolean {
+        val activity = hostProvider() ?: return false
+        activity.saveDocAbort(cbId)
+        return true
+    }
+
     /**
      * Saklar NOTIFIKASI LATAR BELAKANG dari halaman web (Profil → Notifikasi
      * Push). true = layanan pemantau (NotifPollerService) berjalan sehingga

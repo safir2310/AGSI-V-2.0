@@ -1,10 +1,14 @@
 package com.agsi.app
 
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -13,6 +17,7 @@ import android.util.Log
 import android.webkit.CookieManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -34,19 +39,27 @@ import java.util.concurrent.Executors
  *   GET /api/orders?scope=all   (cookie sesi web — sama dengan halaman)
  *   GET /api/chat/unread
  *   GET /api/auth/me            (sekali — menentukan copy staff / pelanggan)
- *   GET /api/push/config        (tiap ±30 putaran — bila FCM aktif di server,
- *                                notifikasi lokal otomatis dipadamkan supaya
- *                                tidak dobel dengan push FCM)
+ *   GET /api/push/config        (tiap ±30 putaran — bila FCM aktif di server
+ *                                DAN perangkat punya token terdaftar, layanan
+ *                                berhenti sendiri; TANPA token → notifikasi
+ *                                lokal TETAP DINYALAKAN — v1.3.41)
  *
  * Cara kerja:
- *  - v1.3.33 — KARTU "AGSI AKTIF" DIHAPUS KEMBALI (permintaan pemilik:
- *    APK ini dibangun TANPA kredensial Firebase — kartu permanen hanya
- *    membuat aplikasi terlihat ramai). Layanan kembali service BIASA TANPA
- *    notifikasi (semacam v1.3.9): start() dari aplikasi yang sedang di
- *    depan + BootReceiver sejak HP menyala (jendela allowlist sementara),
- *    START_STICKY + pengecualian baterai menjaga keberlangsungan. Saat
- *    FCM aktif di server & token perangkat tersedia, layanan menghentikan
- *    diri sendiri — push FCM mekanisme utama, tidak ada polling sia-sia.
+ *  - v1.3.43 — KEMBALI KE FOREGROUND SERVICE (permintaan pemilik: "notifikasi
+ *    saat aplikasi tertutup tetap berjalan dan muncul di android notif").
+ *    v1.3.33 menjadikan layanan ini service BIASA tanpa kartu — ternyata
+ *    GAGAL di lapangan: begitu aplikasi ditutup (swipe), Android 12+
+ *    MEMBEKUKAN proses yang di-cache (Cached App Freezer) sehingga timer
+ *    polling berhenti dan notifikasi bisu; di Android 8–11 prosesnya
+ *    dihentikan dalam ±1 menit. Foreground Service adalah SATU-SATUNYA cara
+ *    sah Android agar layanan tetap hidup saat aplikasi ditutup (pola yang
+ *    sama dipakai WhatsApp/Gojek untuk koneksi tetap). Kartu layanan yang
+ *    wajib tampil dibuat SENYAP & MINOR (IMPORTANCE_MIN: tanpa suara, tanpa
+ *    heads-up, tanpa ikon status bar — duduk terlipat di dasar baki), jadi
+ *    tray tetap bersih. Type FGS: remoteMessaging (khusus penerima pesan
+ *    dari server jarak jauh — tanpa batas durasi seperti dataSync).
+ *    Saat FCM aktif di server & token perangkat tersedia, layanan tetap
+ *    menghentikan diri sendiri — push FCM mekanisme utama, kartu pun hilang.
  *  - Hanya memantau saat aplikasi DI LATAR BELAKANG; saat aplikasi tampil di
  *    depan, popup + suara di halaman web (NotifWatchers) yang bekerja —
  *    siklus pertama setelah kembali ke latar belakang dipakai sebagai
@@ -74,6 +87,11 @@ class NotifPollerService : Service() {
         private const val KEY_FCM_ACTIVE = "fcm_active"
         private const val KEY_FCM_CHECKED_AT = "fcm_checked_at"
 
+        /** Kartu FGS "Notifikasi AGSI aktif" — id tetap, selalu satu kartu */
+        private const val SERVICE_NOTIF_ID = 2050
+        /** Kanal kartu FGS — IMPORTANCE_MIN: senyap & terlipat di dasar tray */
+        private const val CHANNEL_SERVICE = "agsi_service_min_v1"
+
         /** Interval polling normal — seimbang untuk baterai & kecepatan kabar */
         private const val POLL_MS = 45_000L
         /** Backoff saat sesi tidak valid (401) — hindari permintaan sia-sia */
@@ -84,6 +102,8 @@ class NotifPollerService : Service() {
         private const val CAP = 250
         /** Cek /api/push/config tiap N putaran (deteksi FCM aktif di server) */
         private const val FCM_CHECK_EVERY = 30
+        /** Ulang registrasi token tiap N putaran bila token kosong (v1.3.45) */
+        private const val TOKEN_RETRY_EVERY = 5
 
         private const val SESSION_PREFIX = "agsi_session="
 
@@ -94,23 +114,34 @@ class NotifPollerService : Service() {
         fun setEnabled(ctx: Context, on: Boolean) {
             ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                 .edit().putBoolean(KEY_ENABLED, on).apply()
-            if (on) start(ctx) else stop(ctx)
+            if (on) startIfEnabled(ctx) else stop(ctx)
         }
 
-        /** Mulai layanan bila saklar aktif — v1.3.33 TANPA kartu notifikasi. */
+        /** v1.3.46 — PERMINTAAN PEMILIK: "notifikasi berjalan di latar
+         *  belakang tanpa ada pemberitahuan untuk pengguna aplikasi, hanya
+         *  muncul izinkan akses notifikasi saat install pertama". Layanan
+         *  pemantau FGS DIPENSIUNKAN — tidak pernah dimulai lagi (app dibuka
+         *  maupun BootReceiver), sehingga kartu apa pun tidak pernah ada di
+         *  baki. Notifikasi latar belakang kini murni PUSH GOOGLE (FCM
+         *  prioritas tinggi, gaya WhatsApp): masuk walau aplikasi ditutup/
+         *  di-swipe, tanpa kartu, tanpa dialog — satu-satunya yang tampak
+         *  pengguna adalah dialog izin notifikasi sistem di buka pertama.
+         *  Saklar lama tetap disimpan (kompatibilitas jembatan web);
+         *  setEnabled(false) masih menghentikan sisa layanan sesi lama. */
         fun startIfEnabled(ctx: Context) {
-            if (!isEnabled(ctx)) return
-            start(ctx)
+            Log.i(TAG, "Pemantau FGS dipensiunkan (v1.3.46) — notifikasi berjalan lewat push FCM saja")
         }
 
         fun start(ctx: Context) {
             try {
-                // v1.3.33 — service BIASA tanpa notifikasi (kartu dihapus —
-                // permintaan pemilik: APK tanpa kredensial Firebase terlihat
-                // bersih). start() hanya dipanggil dari aplikasi yang berada
-                // di depan (MainActivity) dan dari BootReceiver (jendela
-                // allowlist sementara setelah BOOT_COMPLETED).
-                ctx.startService(Intent(ctx, NotifPollerService::class.java))
+                // v1.3.43 — FOREGROUND SERVICE via startForegroundService: sah
+                // dari aplikasi di depan (MainActivity) MAUPUN dari BootReceiver
+                // (jendela allowlist). NotifPollerService.onCreate wajib memanggil
+                // startForeground ≤5 detik — sudah dilakukan.
+                ContextCompat.startForegroundService(
+                    ctx,
+                    Intent(ctx, NotifPollerService::class.java),
+                )
             } catch (e: Exception) {
                 Log.w(TAG, "Gagal memulai layanan notifikasi", e)
             }
@@ -121,6 +152,59 @@ class NotifPollerService : Service() {
                 ctx.stopService(Intent(ctx, NotifPollerService::class.java))
             } catch (_: Exception) {
                 // memang tidak berjalan
+            }
+        }
+
+        /** Probe status FCM latar belakang (1 thread) — dipakai startIfEnabled
+         *  & onCreate; poller polling memakai executor instansinya sendiri. */
+        private val fcmProbe: ExecutorService = Executors.newSingleThreadExecutor()
+
+        /** v1.3.44 — GET /api/push/config → simpan status ke prefs → return
+         *  server FCM aktif? (satu sumber kebenaran untuk probe startIfEnabled,
+         *  probe onCreate, dan siklus polling). */
+        private fun refreshFcmActive(ctx: Context): Boolean {
+            val cookie = try {
+                CookieManager.getInstance().getCookie(SiteConfig.BASE_URL + "/") ?: ""
+            } catch (_: Exception) {
+                ""
+            }
+            val (_, cfg) = getJson("/api/push/config", cookie)
+            val active = cfg?.optBoolean("configured", false) == true
+            ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                .putBoolean(KEY_FCM_ACTIVE, active)
+                .putLong(KEY_FCM_CHECKED_AT, System.currentTimeMillis())
+                .apply()
+            return active
+        }
+
+        /** GET JSON ke API AGSI dengan cookie sesi web → (httpCode, body|null)
+         *  v1.3.44 — pindah ke companion: dipakai probe companion & polling. */
+        private fun getJson(path: String, cookie: String): Pair<Int, JSONObject?> {
+            var conn: HttpURLConnection? = null
+            return try {
+                conn = (URL("${SiteConfig.BASE_URL}$path").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 12_000
+                    readTimeout = 12_000
+                    setRequestProperty("Accept", "application/json")
+                    setRequestProperty(
+                        "User-Agent",
+                        "AGSIAndroidApp/${BuildConfig.VERSION_NAME} (notif-poll)"
+                    )
+                    if (cookie.isNotBlank()) setRequestProperty("Cookie", cookie)
+                }
+                val code = conn.responseCode
+                if (code in 200..299) {
+                    val text = conn.inputStream.bufferedReader().use { it.readText() }
+                    Pair(code, JSONObject(text))
+                } else {
+                    Pair(code, null)
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "Permintaan $path gagal: ${e.message}")
+                Pair(0, null)
+            } finally {
+                conn?.disconnect()
             }
         }
     }
@@ -147,15 +231,79 @@ class NotifPollerService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    /** Kartu FGS "Notifikasi AGSI aktif" — WAJIB untuk layanan depan. Dibuat
+     *  senyap: kanal IMPORTANCE_MIN (tanpa suara/getar/heads-up/ikon bar) +
+     *  prioritas MIN → kartu terlipat di dasar baki, tray tetap rapi. */
+    private fun buildServiceNotification(): Notification {
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (nm.getNotificationChannel(CHANNEL_SERVICE) == null) {
+            nm.createNotificationChannel(
+                NotificationChannel(
+                    CHANNEL_SERVICE,
+                    getString(R.string.channel_service_name),
+                    NotificationManager.IMPORTANCE_MIN,
+                ).apply { description = getString(R.string.channel_service_desc) },
+            )
+        }
+        return NotificationCompat.Builder(this, CHANNEL_SERVICE)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setColor(0xFFF97316.toInt()) // orange-500 — warna AGSI
+            .setContentTitle(getString(R.string.notif_service_title))
+            .setContentText(getString(R.string.notif_service_text))
+            .setPriority(NotificationCompat.PRIORITY_MIN)
+            .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .build()
+    }
+
     override fun onCreate() {
         super.onCreate()
-        // v1.3.33 — TANPA notifikasi layanan & TANPA startForeground: kartu
-        // "AGSI aktif" tidak dibuat lagi (permintaan pemilik — aplikasi tanpa
-        // kredensial Firebase terlihat bersih). Izin berjalan di latar
-        // belakang (pengecualian baterai) diminta langsung dari MainActivity.
+        // v1.3.43 — startForeground WAJIB ≤5 dtk setelah startForegroundService
+        // (Android 8+ melempar ForegroundServiceDidNotStartInTimeException jika
+        // terlambat). Type remoteMessaging: penerimaan pesan server jarak jauh
+        // — dibolehkan dari BootReceiver & tanpa batas 6 jam (beda dgn dataSync).
+        ServiceCompat.startForeground(
+            this,
+            SERVICE_NOTIF_ID,
+            buildServiceNotification(),
+            if (Build.VERSION.SDK_INT >= 34) {
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING
+            } else {
+                0
+            },
+        )
         stopped = false
         wasForeground = true
         handler.postDelayed(tick, 4_000)
+        // v1.3.44 — CEK FCM LANGSUNG di detik pertama (dulu cek hanya jalan
+        // setelah aplikasi ke latar belakang → kartu "AGSI aktif" tampak
+        // berjam-jam selama aplikasi terbuka — lihat laporan/screenshot pemilik):
+        //  - server FCM aktif + token ada → layanan berhenti, kartu LENYAP
+        //    dalam hitungan detik walau aplikasi sedang tampil.
+        //  - token kosong → coba daftarkan ulang diam-diam (perangkat yang
+        //    lama gagal registrasi bisa sembuh sendiri tanpa instal ulang);
+        //    bila token lalu muncul & FCM aktif → kartu tetap dihapus.
+        executor.execute {
+            if (PushRegistrar.cachedToken(this).isBlank()) {
+                PushRegistrar.syncRegistration(applicationContext)
+            }
+            if (refreshFcmActive(this) &&
+                PushRegistrar.cachedToken(this).isNotBlank()
+            ) {
+                stopForFcm()
+            }
+        }
+    }
+
+    /** v1.3.44 — berhenti karena push FCM mengambil alih: kartu FGS dihapus
+     *  agar tray bersih (dipakai probe onCreate & siklus polling). */
+    private fun stopForFcm() {
+        Log.i(TAG, "FCM aktif di server & token perangkat tersedia — pemantau berhenti, kartu dihapus")
+        stopped = true
+        handler.removeCallbacks(tick)
+        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+        stopSelf()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -165,6 +313,8 @@ class NotifPollerService : Service() {
     override fun onDestroy() {
         stopped = true
         handler.removeCallbacks(tick)
+        // v1.3.43 — kartu FGS dihapus bila layanan dimatikan dari saklar
+        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         super.onDestroy()
     }
 
@@ -196,28 +346,48 @@ class NotifPollerService : Service() {
         val prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
         // ---- FCM aktif di server? → push FCM yang bekerja; bila perangkat
-        // punya token, layanan pemantau HENTIKAN DIRI (hemat baterai — sejak
-        // v1.3.33 tidak ada kartu notifikasi, polling juga tidak diperlukan).
-        // Bila FCM aktif tapi TANPA token (APK tanpa kredensial Firebase /
-        // GMS hilang), pemantau tetap jalan sebagai penyelamat notifikasi;
-        // notifikasi lokal dipadamkan lewat gate fcmActive selama FCM aktif.
+        // punya token, layanan pemantau HENTIKAN DIRI (hemat baterai — FCM
+        // yang menyala, kartu FGS pun ikut dihapus — v1.3.43).
+        //
+        // v1.3.41 — PERBAIKAN PERANGKAT BISU (bug sejak v1.3.33): dulu notifikasi
+        // lokal dipadamkan lewat gate fcmActive APA BILA SAJA server punya FCM —
+        // termasuk di perangkat yang TIDAK punya token (APK lama tanpa
+        // google-services.json, GMS hilang, atau FirebaseApp gagal init).
+        // Padahal FCM tak mungkin mengirim ke perangkat tanpa token → hasilnya
+        // perangkat itu BISU TOTAL di latar belakang. Sekarang penindasan hanya
+        // berlaku bila perangkat benar-benar punya token terdaftar (anti dobel
+        // FCM + lokal); tanpa token, pemantau = penyedia notifikasi utama.
+        val hasToken = PushRegistrar.cachedToken(this).isNotBlank()
+        // v1.3.45 — token kosong → coba daftarkan ulang tiap ±4 menit: pemantau
+        // memperbaiki registrasi SENDIRI di latar belakang; begitu token
+        // muncul, konvergensi cepat di bawah menghentikan layanan → kartu
+        // lenyap dan notifikasi berlanjut lewat push FCM (gaya WhatsApp).
+        if (!hasToken && pollCount % TOKEN_RETRY_EVERY == 0) {
+            PushRegistrar.syncRegistration(this)
+        }
         if (pollCount % FCM_CHECK_EVERY == 1) {
-            val (_, cfg) = getJson("/api/push/config", cookie)
-            val active = cfg?.optBoolean("configured", false) == true
-            prefs.edit()
-                .putBoolean(KEY_FCM_ACTIVE, active)
-                .putLong(KEY_FCM_CHECKED_AT, System.currentTimeMillis())
-                .apply()
-            if (active && PushRegistrar.cachedToken(this).isNotBlank()) {
-                Log.i(TAG, "FCM aktif di server & token perangkat tersedia — layanan pemantau berhenti")
-                stopped = true
-                handler.removeCallbacks(tick)
-                stopSelf()
+            // v1.3.44 — cek dipindah ke refreshFcmActive() (satu sumber untuk
+            // probe onCreate & startIfEnabled). Aktif + token → berhenti + kartu
+            // dihapus (stopForFcm).
+            val active = refreshFcmActive(this)
+            if (active && hasToken) {
+                stopForFcm()
                 return
             }
-            if (active) Log.i(TAG, "FCM aktif di server — notifikasi lokal dipadamkan (token kosong, pemantau lanjut)")
+            if (active && !hasToken) {
+                Log.i(TAG, "FCM aktif di server tapi token kosong — pemantau lanjut, notifikasi lokal DINYALAKAN (v1.3.41)")
+            }
         }
         val fcmActive = prefs.getBoolean(KEY_FCM_ACTIVE, false)
+        // Benar HANYA bila perangkat punya token → FCM yang menyala, lokal diam.
+        val suppressLocal = fcmActive && hasToken
+        // v1.3.45 — KONVERGENSI CEPAT: token baru saja muncul (ulangan
+        // registrasi di atas) & FCM aktif → berhenti SEKARANG, kartu langsung
+        // lenyap (dulu menunggu cek konfig berikutnya hingga ±22 menit).
+        if (fcmActive && hasToken && pollCount % FCM_CHECK_EVERY != 1) {
+            stopForFcm()
+            return
+        }
 
         // ---- Peran (staff / pelanggan) — menentukan salinan notifikasi ----
         var role = prefs.getString(KEY_ROLE, "") ?: ""
@@ -234,14 +404,14 @@ class NotifPollerService : Service() {
         val (code, ordersJson) = getJson("/api/orders?scope=all", cookie)
         if (code == 401) return backoffAuth()
         if (code in 200..299 && ordersJson != null) {
-            val events = diffOrders(ordersJson, role, baseline, fcmActive)
+            val events = diffOrders(ordersJson, role, baseline, suppressLocal)
 
             // ---- Chat belum dibaca ----
             val (chatCode, chatJson) = getJson("/api/chat/unread", cookie)
             if (chatCode in 200..299 && chatJson != null) {
                 val unread = chatJson.optInt("unread", 0)
                 val prev = prefs.getInt(KEY_CHAT, 0)
-                if (!baseline && !fcmActive && unread > prev) {
+                if (!baseline && !suppressLocal && unread > prev) {
                     val staff = role == "staff"
                     events.add(
                         Event(
@@ -279,7 +449,7 @@ class NotifPollerService : Service() {
         ordersJson: JSONObject,
         role: String,
         baseline: Boolean,
-        fcmActive: Boolean,
+        suppressLocal: Boolean,
     ): MutableList<Event> {
         val events = mutableListOf<Event>()
         val arr = ordersJson.optJSONArray("orders") ?: return events
@@ -303,8 +473,9 @@ class NotifPollerService : Service() {
             if (prevPair.isEmpty()) {
                 // Belum pernah terlihat poller → pesanan baru?
                 // Hanya staff yang diberi tahu pesanan baru (pelanggan sendiri
-                // yang membuatnya); jendela 3 menit + bukan baseline + FCM mati.
-                if (role == "staff" && !baseline && !fcmActive &&
+                // yang membuatnya); jendela 3 menit + bukan baseline + lokal
+                // tak dipadamkan (FCM aktif hanya menindas bila ada token).
+                if (role == "staff" && !baseline && !suppressLocal &&
                     status != "CANCELLED" && createdAt > 0 && now - createdAt <= FRESH_MS
                 ) {
                     events.add(
@@ -321,7 +492,7 @@ class NotifPollerService : Service() {
             } else {
                 val prevStatus = prevPair.substringBefore("|")
                 val prevPay = prevPair.substringAfter("|", "UNPAID")
-                if (!baseline && !fcmActive) {
+                if (!baseline && !suppressLocal) {
                     if (prevPay != "PAID" && pay == "PAID") {
                         if (role == "staff") {
                             events.add(
@@ -455,35 +626,7 @@ class NotifPollerService : Service() {
             p.startsWith(SESSION_PREFIX) && p.length > SESSION_PREFIX.length
         }
 
-    /** GET JSON ke API AGSI dengan cookie sesi web → (httpCode, body|null) */
-    private fun getJson(path: String, cookie: String): Pair<Int, JSONObject?> {
-        var conn: HttpURLConnection? = null
-        return try {
-            conn = (URL("${SiteConfig.BASE_URL}$path").openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"
-                connectTimeout = 12_000
-                readTimeout = 12_000
-                setRequestProperty("Accept", "application/json")
-                setRequestProperty(
-                    "User-Agent",
-                    "AGSIAndroidApp/${BuildConfig.VERSION_NAME} (notif-poll)"
-                )
-                if (cookie.isNotBlank()) setRequestProperty("Cookie", cookie)
-            }
-            val code = conn.responseCode
-            if (code in 200..299) {
-                val text = conn.inputStream.bufferedReader().use { it.readText() }
-                Pair(code, JSONObject(text))
-            } else {
-                Pair(code, null)
-            }
-        } catch (e: Exception) {
-            Log.w(TAG, "Permintaan $path gagal: ${e.message}")
-            Pair(0, null)
-        } finally {
-            conn?.disconnect()
-        }
-    }
+    // GET JSON dipindah ke companion (v1.3.44) — dipakai probe & polling.
 
     private fun parseMs(iso: String): Long =
         try {

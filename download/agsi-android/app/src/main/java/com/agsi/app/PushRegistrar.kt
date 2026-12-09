@@ -49,9 +49,29 @@ object PushRegistrar {
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getString(KEY_TOKEN, "") ?: ""
 
-    /** Ambil token dari SDK FCM lalu simpan + daftarkan bila berubah. */
+    /** Ambil token dari SDK FCM lalu simpan + daftarkan bila berubah.
+     *  v1.3.45 — registrasi GAGAL KINI DIULANG OTOMATIS: dulu satu percobaan
+     *  per aplikasi dibuka — jaringan lambat saat buka app / HTTP gagal →
+     *  perangkat tetap TANPA token sampai dibuka lagi → push mati & kartu
+     *  pemantau menetap (kasus HP pemilik di screenshot 1.3.44). Kini tiap
+     *  60 detik (maks. 10 percobaan per sesi) sampai server mengonfirmasi.
+     *  Setelah terdaftar, notifikasi bekerja gaya WhatsApp: masuk lewat push
+     *  FCM walau aplikasi ditutup/di-swipe, tanpa kartu pemantau. */
+    private var appCtxRef: WeakReference<Context>? = null
+    private var retryAttempts = 0
+
     fun syncRegistration(ctx: Context) {
+        retryAttempts = 0 // panggilan fresh (app dibuka / poller / layanan)
+        syncNow(ctx)
+    }
+
+    private val retryRunnable = Runnable {
+        appCtxRef?.get()?.let { syncNow(it) }
+    }
+
+    private fun syncNow(ctx: Context) {
         (ctx as? MainActivity)?.let { hostRef = WeakReference(it) }
+        appCtxRef = WeakReference(ctx.applicationContext)
         executor.execute {
             val appCtx = ctx.applicationContext
             val token = try {
@@ -65,7 +85,13 @@ object PushRegistrar {
             val unchanged = prefs.getString(KEY_TOKEN, "") == token &&
                 prefs.getBoolean(KEY_REGISTERED, false)
             prefs.edit().putString(KEY_TOKEN, token).apply()
-            if (!unchanged) postRegister(appCtx, token)
+            if (unchanged) return@execute
+            if (!postRegister(appCtx, token) && retryAttempts < 10) {
+                retryAttempts++
+                Log.i(TAG, "Registrasi push dijadwalkan ulang 60 dtk (percobaan $retryAttempts/10)")
+                mainHandler.removeCallbacks(retryRunnable)
+                mainHandler.postDelayed(retryRunnable, 60_000)
+            }
         }
     }
 
