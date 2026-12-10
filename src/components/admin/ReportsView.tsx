@@ -16,13 +16,15 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { CalendarRange, Coins, Download, Loader2, Printer, RefreshCw, TrendingUp, UtensilsCrossed } from "lucide-react";
+import { CalendarRange, Coins, Download, FolderOpen, Loader2, Printer, RefreshCw, TrendingUp, UtensilsCrossed } from "lucide-react";
 import { useNoticeStore } from "@/lib/store";
 import { apiFetch } from "@/lib/api";
 import { formatIDR } from "@/lib/types";
 import { cn } from "@/lib/utils";
-import { nativePrintPage, nativePrintSupported, nativeSaveFileAuto, nativeSaveSupported } from "@/lib/native-file";
+import { nativePrintPdf, nativePrintPdfSupported, nativeSaveFileAuto, nativeSaveSupported } from "@/lib/native-file";
+import { buildLaporanPdf } from "@/lib/laporan-pdf";
 import { isAgsiApp, pesanPerluPembaruan } from "@/lib/app-release";
+import { SavedFilesSheet } from "@/components/shared/SavedFilesSheet";
 
 type ReportData = {
   summary: {
@@ -61,91 +63,9 @@ const STATUS_LABELS: Record<string, string> = {
  *  Lebih andal daripada mencetak layar langsung: grafik Recharts diganti
  *  tabel, warna hitam-putih agar aman di semua printer/PDF.
  *
- *  Di aplikasi Android dicetak via dialog cetak sistem (AgsiNative.printPage,
- *  jalur sama dengan tombol cetak struk), di browser biasa via window.print().
- *  Keduanya menawarkan "Simpan sebagai PDF" — jadi laporan bisa langsung
- *  terunduh ke penyimpanan. */
-/** HTML LAPORAN MANDIRI (v1.3.8) — dipakai tombol CETAK di aplikasi: file
- *  laporan OTOMATIS tersimpan ke folder Unduhan/AGSI sebelum dialog cetak
- *  dibuka. Gaya inline (tanpa Tailwind) sehingga berdiri sendiri — bisa
- *  dibuka & dicetak ulang di browser mana pun tanpa aplikasi. */
-function buildLaporanFileHtml(data: ReportData, days: number): string {
-  const s = data.summary;
-  const now = new Date();
-  const dicetak = now.toLocaleString("id-ID", {
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-  const mulai = new Date(now.getTime() - days * 86_400_000).toLocaleDateString("id-ID", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  });
-  const sampai = now.toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" });
-  const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-  const rp = (n: number) => "Rp" + Math.round(n).toLocaleString("id-ID");
-  const statusNama: Record<string, string> = {
-    NEW: "Baru",
-    PREPARING: "Dimasak",
-    READY: "Siap",
-    COMPLETED: "Selesai",
-    CANCELLED: "Dibatalkan",
-  };
-  const kategoriRows = data.categoryRevenue
-    .slice()
-    .sort((a, b) => b.value - a.value)
-    .map(
-      (k) =>
-        `<tr><td>${esc(k.name)}</td><td class="num">${rp(k.value)}</td></tr>`,
-    )
-    .join("");
-  const statusRows = Object.entries(data.statusCount)
-    .filter(([, n]) => n > 0)
-    .map(
-      ([status, n]) =>
-        `<tr><td>${esc(statusNama[status] ?? status)}</td><td class="num">${n}</td></tr>`,
-    )
-    .join("");
-  const harianRows = data.daily
-    .map(
-      (h) =>
-        `<tr><td>${esc(h.label)}</td><td class="num">${rp(h.revenue)}</td><td class="num">${h.orders}</td></tr>`,
-    )
-    .join("");
-  return `<!DOCTYPE html>
-<html lang="id">
-<head>
-<meta charset="utf-8">
-<title>Laporan AGSI ${days} Hari</title>
-<style>
-body{font-family:Arial,Helvetica,sans-serif;color:#000;margin:24px;font-size:13px}
-h1{font-size:18px;margin:0 0 4px}
-h2{font-size:13px;margin:18px 0 6px;text-transform:uppercase;letter-spacing:.5px}
-table{width:100%;border-collapse:collapse;margin-bottom:14px}
-th,td{border:1px solid #999;padding:5px 8px;text-align:left}
-th{background:#eee;text-transform:uppercase;font-size:10px;letter-spacing:.5px}
-.num{text-align:right}
-.meta{color:#555;font-size:11px;margin-bottom:16px}
-</style>
-</head>
-<body>
-<h1>AGSI — Ayam Geprek Sambal Ijo</h1>
-<p><b>Laporan Penjualan · ${mulai} – ${sampai} (${days} hari)</b></p>
-<p class="meta">Dicetak: ${dicetak}</p>
-<h2>Ringkasan</h2>
-<table>
-<tr><th>Total Pendapatan</th><th>Rata-rata / Pesanan</th><th>Total Pesanan</th><th>Selesai</th><th>Dibatalkan</th><th>Pelanggan</th></tr>
-<tr><td class="num">${rp(s.revenueTotal)}</td><td class="num">${rp(s.avgOrder)}</td><td class="num">${s.ordersTotal}</td><td class="num">${s.completedCount}</td><td class="num">${s.cancelledCount}</td><td class="num">${s.customerCount}</td></tr>
-</table>
-${kategoriRows ? `<h2>Pendapatan per Kategori</h2><table><tr><th>Kategori</th><th>Pendapatan</th></tr>${kategoriRows}</table>` : ""}
-${statusRows ? `<h2>Pesanan per Status</h2><table><tr><th>Status</th><th>Jumlah</th></tr>${statusRows}</table>` : ""}
-${harianRows ? `<h2>Rincian Harian</h2><table><tr><th>Tanggal</th><th>Pendapatan</th><th>Pesanan</th></tr>${harianRows}</table>` : ""}
-</body>
-</html>`;
-}
+ *  Di browser biasa dicetak via window.print(). Di APLIKASI Android jalur
+ *  portal ini tidak lagi dipakai — tombol Cetak (v1.3.48) menyimpan PDF A4
+ *  asli (laporan-pdf.ts) lalu membuka dialog cetak sistem atas FILE PDF. */
 
 type LaporanPrintProps = { data: ReportData; days: number };
 
@@ -395,14 +315,17 @@ export function ReportsView() {
    *  tabrakan slot callback jembatan satu-slot). Kertas memakai portal
    *  .laporan-print-portal yang sudah terpasang di body sejak data laporan
    *  tersedia. */
+  /** v1.3.48 — sheet "Berkas Tersimpan" (Unduhan/AGSI: buka/bagikan/hapus) */
+  const [showFiles, setShowFiles] = useState(false);
+
   const printReport = () => {
     if (!data) return;
-    // v1.3.38 — LANGSUNG (permintaan pemilik; popup v1.3.28 dihapus): simpan
-    // HTML laporan ke Unduhan/AGSI + notifikasi unduhan di status bar
-    // (sisi native), lalu dialog cetak SISTEM Android (PrintManager) —
-    // pilih printer terpasang atau "Simpan sebagai PDF".
-    if (nativePrintSupported()) {
-      void runPrintFlow(`laporan-agsi-${days}-hari.html`);
+    // v1.3.48 — PDF A4 SUNGGUHAN (bukan HTML lagi — Android tak punya
+    // penampil HTML sehingga file lama tak bisa dibuka dari File Manager):
+    // simpan berkeping ke Unduhan/AGSI, lalu dialog cetak SISTEM atas FILE
+    // PDF (jalur struk 1.3.28).
+    if (nativeSaveSupported()) {
+      void runPrintFlow(`laporan-agsi-${days}-hari.pdf`);
       return;
     }
     // Di aplikasi Android TANPA jembatan cetak (APK < 1.2.5): window.print()
@@ -438,46 +361,70 @@ export function ReportsView() {
     }
   };
 
-  /** Jalur cetak laporan native — simpan HTML ke Unduhan/AGSI (dengan
-   *  notifikasi unduhan status bar), lalu buka dialog cetak sistem Android. */
+  /** Jalur cetak laporan native (v1.3.48) — PDF A4 sungguhan via
+   *  buildLaporanPdf, simpan berkeping ke Unduhan/AGSI, lalu dialog cetak
+   *  sistem atas FILE PDF (PdfPrintAdapter). Layanan cetak dimatikan ROM
+   *  (OPPO/realme/MIUI)? → halaman "Aktifkan" dibuka; gagal lain → PDF
+   *  tetap aman di Unduhan/AGSI + info cara mencetak manual. */
   const runPrintFlow = async (name: string) => {
     if (!data) return;
     showNotice({
       type: "info",
       autoCloseMs: 6000,
       title: "Menyimpan Laporan…",
-      message: "Laporan otomatis disimpan ke Unduhan/AGSI, lalu dialog cetak dibuka.",
+      message: "Laporan PDF otomatis disimpan ke Unduhan/AGSI, lalu dialog cetak dibuka.",
     });
-    // v1.3.47 — kirim BERKEPING: laporan panjang melebihi batas argumen
-    // jembatan (±1 MB) dan mematikan renderer WebView ("Koneksi aplikasi
-    // terputus"). File tetap auto-save ke Unduhan/AGSI via jalur yang sama.
-    const saved = await nativeSaveFileAuto(buildLaporanFileHtml(data, days), name, "text/html");
-    if (saved.ok) {
-      showNotice({
-        type: "success",
-        autoCloseMs: 4200,
-        title: "Laporan Tersimpan ✓",
-        message: `File ${name} tersimpan di folder Unduhan/AGSI — notifikasi unduhan tampil di status bar.`,
-      });
-    } else if (saved.message !== "dibatalkan" && saved.message !== "timeout") {
-      showNotice({
-        type: "error",
-        title: "Simpan Laporan Gagal",
-        message: saved.message || "File laporan tidak dapat ditulis ke penyimpanan.",
-      });
+    const pdf = buildLaporanPdf(data, days);
+    // Kirim BERKEPING — laporan panjang melebihi batas argumen jembatan
+    // (±1 MB) dan mematikan renderer WebView ("Koneksi aplikasi terputus").
+    const saved = await nativeSaveFileAuto(pdf, name, "application/pdf");
+    if (!saved.ok) {
+      if (saved.message !== "dibatalkan" && saved.message !== "timeout") {
+        showNotice({
+          type: "error",
+          title: "Simpan Laporan Gagal",
+          message: saved.message || "File laporan tidak dapat ditulis ke penyimpanan.",
+        });
+      }
+      return;
     }
-    const printed = await nativePrintPage(`Laporan AGSI ${days} Hari`);
-    if (!printed.ok) {
-      // v1.3.47 — file laporan SUDAH tersimpan aman → kegagalan dialog cetak
-      // bukan lagi error: cukup info cara mencetak dari File Manager.
-      showNotice({
-        type: "info",
-        autoCloseMs: 8000,
-        title: "Laporan Sudah Tersimpan ✓",
-        message:
-          "File laporan aman di Unduhan/AGSI. Dialog cetak tidak terbuka — buka file dari File Manager lalu pilih Cetak bila perlu.",
-      });
+    showNotice({
+      type: "success",
+      autoCloseMs: 4200,
+      title: "Laporan PDF Tersimpan ✓",
+      message: `File ${name} tersimpan di folder Unduhan/AGSI — bisa langsung dibuka & dicetak dari File Manager.`,
+    });
+    if (nativePrintPdfSupported()) {
+      const printed = await nativePrintPdf(pdf, name);
+      if (printed.ok) {
+        showNotice({
+          type: "success",
+          autoCloseMs: 6500,
+          title: "Dialog Cetak Terbuka ✓",
+          message: `Laporan ${name} dikirim ke printer sistem Android — pilih printer terpasang atau "Simpan sebagai PDF".`,
+        });
+        return;
+      }
+      if (printed.message.startsWith("LAYANAN_CETAK_NONAKTIF")) {
+        showNotice({
+          type: "info",
+          autoCloseMs: 12000,
+          title: "Aktifkan Layanan Cetak HP",
+          message:
+            "Dialog cetak tidak muncul karena layanan 'Print Spooler' Android dimatikan di HP ini. Halaman pengaturannya sudah dibuka: tekan 'Aktifkan', kembali ke AGSI, lalu tekan Cetak (PDF) lagi. PDF laporan tetap tersimpan di Unduhan/AGSI.",
+        });
+        return;
+      }
     }
+    // Dialog cetak tak terbuka (bukan layanan nonaktif) — PDF sudah aman:
+    // info cara mencetak manual, bukan popup error.
+    showNotice({
+      type: "info",
+      autoCloseMs: 8000,
+      title: "Laporan PDF Sudah Tersimpan ✓",
+      message:
+        "Dialog cetak tidak terbuka. Buka file dari File Manager / kartu unduhan di status bar, lalu pilih Cetak dari penampil PDF.",
+    });
   };
 
   return (
@@ -681,8 +628,22 @@ export function ReportsView() {
         </button>
       </div>
 
+      {/* v1.3.48 — BERKAS TERSIMPAN (permintaan pemilik): laporan/struk yang
+          pernah disimpan dapat dibuka, dibagikan, dihapus dari aplikasi */}
+      {isAgsiApp() && (
+        <button
+          onClick={() => setShowFiles(true)}
+          className="press-effect mt-2 flex w-full items-center justify-center gap-2 rounded-2xl border border-neutral-200 bg-white py-3 text-xs font-bold text-neutral-600 hover:bg-neutral-50"
+        >
+          <FolderOpen className="h-4 w-4" /> Berkas Tersimpan (Unduhan/AGSI)
+        </button>
+      )}
+
       {/* Layout kertas — tersembunyi di layar, tampil saat mencetak */}
       {data && <LaporanPrintPortal data={data} days={days} />}
+
+      {/* v1.3.48 — sheet BERKAS TERSIMPAN (Unduhan/AGSI) */}
+      <SavedFilesSheet open={showFiles} onClose={() => setShowFiles(false)} />
 
       {/* v1.3.38 — popup konfirmasi nama file DIHAPUS: klik Ekspor/Cetak
           langsung terunduh seperti unduhan di Chrome (file masuk Unduhan/AGSI

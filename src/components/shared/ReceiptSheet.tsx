@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { Download, Printer, X } from "lucide-react";
+import { Download, FolderOpen, Printer, X } from "lucide-react";
 import { formatPickup, type OrderData } from "@/lib/types";
 import { STORE_ADDRESS, STORE_PHONE } from "@/lib/store-info";
 import { isAgsiApp, pesanPerluPembaruan } from "@/lib/app-release";
@@ -18,6 +18,7 @@ import {
 } from "@/lib/native-file";
 import { buildStrukPdf } from "@/lib/struk-pdf";
 import { useNoticeStore } from "@/lib/store";
+import { SavedFilesSheet } from "@/components/shared/SavedFilesSheet";
 
 /**
  * Sheet "Cetak Struk" (admin) — pratinjau struk gaya kertas termal.
@@ -251,6 +252,8 @@ export function ReceiptSheet({ open, onClose, order }: ReceiptSheetProps) {
   /** Nama file terakhir yang tersimpan — ditampilkan sbg umpan balik singkat */
   const [savedAs, setSavedAs] = useState<string | null>(null);
   const savedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** v1.3.48 — sheet "Berkas Tersimpan" (buka/bagikan/hapus Unduhan/AGSI) */
+  const [showFiles, setShowFiles] = useState(false);
   // v1.3.38 — popup konfirmasi nama file (v1.3.28) DIHAPUS (permintaan
   // pemilik): klik Simpan/Cetak kini LANGSUNG terunduh seperti di Chrome —
   // file ditulis ke Unduhan/AGSI + notifikasi unduhan di status bar.
@@ -291,6 +294,7 @@ export function ReceiptSheet({ open, onClose, order }: ReceiptSheetProps) {
     // otomatis jatuh ke tangga simpan anti-gagal v1.3.27.
     if (nativeSaveSupported()) {
       void (async () => {
+        let printGagal = false; // dialog cetak gagal (bukan layanan nonaktif)
         if (nativePrintPdfSupported()) {
           const printed = await nativePrintPdf(buildStrukPdf(d), name);
           if (printed.ok) {
@@ -316,12 +320,13 @@ export function ReceiptSheet({ open, onClose, order }: ReceiptSheetProps) {
             });
             return;
           }
-          // v1.3.38 — kartu "Printer Sistem Gagal" DIHAPUS (laporan pemilik:
-          // kartu itu selalu muncul di perangkat yang layanan cetaknya
-          // dimatikan ROM, mis. OPPO/realme). Cetak gagal → jatuh SENYAP ke
-          // simpan PDF: notifikasi unduhan tetap tampil di status bar.
+          // v1.3.38 kartu "Printer Sistem Gagal" DIHAPUS; v1.3.48 — JANGAN
+          // senyap total (keluhan pemilik: "cetak struk tidak berfungsi"
+          // tanpa tahu PDF-nya sudah tersimpan): tandai gagal → PDF tetap
+          // disimpan + umpan balik cara mencetak dari File Manager.
+          printGagal = true;
         }
-        await runStrukSaveFlow(name);
+        await runStrukSaveFlow(name, printGagal);
       })();
       return;
     }
@@ -418,7 +423,7 @@ export function ReceiptSheet({ open, onClose, order }: ReceiptSheetProps) {
 
   /** Tangga anti-gagal v1.3.27 (simpan → coba lagi → lembar bagikan) —
    *  dipakai tombol Simpan maupun fallback Cetak saat printer sistem gagal. */
-  const runStrukSaveFlow = async (name: string) => {
+  const runStrukSaveFlow = async (name: string, printFailed = false) => {
     if (!d) return;
     const res = await saveStrukPdfWithFallback(buildStrukPdf(d), name);
     if (!res.ok) return; // dibatalkan/gagal → tanpa umpan balik palsu
@@ -433,9 +438,11 @@ export function ReceiptSheet({ open, onClose, order }: ReceiptSheetProps) {
     } else {
       showNotice({
         type: "success",
-        autoCloseMs: 4200,
+        autoCloseMs: printFailed ? 8000 : 4200,
         title: "Struk PDF Tersimpan ✓",
-        message: `File ${name} tersimpan di folder Unduhan/AGSI — notifikasi unduhan tampil di status bar.`,
+        message: printFailed
+          ? `File ${name} tersimpan di Unduhan/AGSI. Dialog cetak tidak terbuka (layanan cetak HP mungkin mati) — buka file dari File Manager / kartu unduhan di status bar, lalu pilih Cetak.`
+          : `File ${name} tersimpan di folder Unduhan/AGSI — notifikasi unduhan tampil di status bar.`,
       });
     }
     if (savedTimer.current) clearTimeout(savedTimer.current);
@@ -598,6 +605,14 @@ export function ReceiptSheet({ open, onClose, order }: ReceiptSheetProps) {
                   <Printer className="h-4 w-4" /> Cetak Struk
                 </button>
               </div>
+              {isAgsiApp() && (
+                <button
+                  onClick={() => setShowFiles(true)}
+                  className="press-effect mt-1.5 flex w-full items-center justify-center gap-1.5 rounded-lg py-1.5 text-[10px] font-bold text-neutral-500 hover:text-orange-600"
+                >
+                  <FolderOpen className="h-3.5 w-3.5" /> Berkas Tersimpan (Unduhan/AGSI)
+                </button>
+              )}
               {savedAs ? (
                 <p className="mt-1.5 text-center text-[10px] font-semibold leading-relaxed text-emerald-600">
                   ✓ Struk tersimpan: {savedAs} — cek folder Unduhan Anda.
@@ -622,6 +637,10 @@ export function ReceiptSheet({ open, onClose, order }: ReceiptSheetProps) {
       {/* v1.3.38 — popup konfirmasi nama file DIHAPUS: klik Simpan/Cetak
           langsung terunduh/cetak seperti unduhan di Chrome (file masuk
           Unduhan/AGSI + notifikasi unduhan di status bar, sisi native). */}
+
+      {/* v1.3.48 — BERKAS TERSIMPAN: daftar struk & laporan yang pernah
+          disimpan (Unduhan/AGSI) — buka/bagikan/hapus dari dalam aplikasi. */}
+      <SavedFilesSheet open={showFiles} onClose={() => setShowFiles(false)} />
 
       {/* ===== PORTAL STRUK: menempel langsung di <body> — satu-satunya
           bagian yang tampil di kertas saat window.print() dipanggil.

@@ -30,6 +30,7 @@ import android.os.Message
 import android.print.PrintAttributes
 import android.print.PrintManager
 import android.provider.MediaStore
+import android.content.ContentUris
 import android.provider.Settings
 import android.util.Base64
 import android.util.Log
@@ -68,6 +69,7 @@ import androidx.core.content.FileProvider
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
@@ -1353,6 +1355,186 @@ class MainActivity : AppCompatActivity() {
      * "Simpan sebagai PDF". PDF sementara ditulis di cache app lalu diserahkan
      * ke spooler. Hasil via resolveBridge (pengawas 12 dtk seperti printPage).
      */
+    // ==================== BERKAS TERSIMPAN (v1.3.48) ====================
+    // Permintaan pemilik: struk & laporan yang pernah disimpan dapat
+    // diunduh/dibuka LAGI dari dalam aplikasi. Daftar = Unduhan/AGSI
+    // (MediaStore Android 10+ / folder publik Android 8–9), buka via
+    // ACTION_VIEW dengan URI konten resmi (pola kartu unduhan), bagikan
+    // via ACTION_SEND, hapus via MediaStore / File.delete.
+
+    /** Tipe MIME berdasarkan ekstensi — daftar berkas & intent buka/bagikan. */
+    private fun mimeFromName(name: String): String = when {
+        name.endsWith(".pdf", true) -> "application/pdf"
+        name.endsWith(".csv", true) -> "text/csv"
+        name.endsWith(".html", true) || name.endsWith(".htm", true) -> "text/html"
+        name.endsWith(".png", true) -> "image/png"
+        name.endsWith(".jpg", true) || name.endsWith(".jpeg", true) -> "image/jpeg"
+        else -> "application/octet-stream"
+    }
+
+    /** URI konten resmi berkas Unduhan/AGSI: MediaStore (Android 10+) atau
+     *  FileProvider (Android 8–9, jalur langsung) — null bila tak ada. */
+    private fun savedFileUri(name: String): Uri? {
+        return if (Build.VERSION.SDK_INT >= 29) {
+            val proj = arrayOf(MediaStore.MediaColumns._ID)
+            contentResolver.query(
+                MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                proj,
+                "${MediaStore.MediaColumns.DISPLAY_NAME}=? AND ${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ?",
+                arrayOf(name, Environment.DIRECTORY_DOWNLOADS + "/AGSI%"),
+                null,
+            )?.use { c ->
+                if (c.moveToFirst()) ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, c.getLong(0)) else null
+            }
+        } else {
+            val f = File(
+                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+                "AGSI/$name",
+            )
+            if (f.isFile) DownloadNotifier.fileProviderUri(this, f) else null
+        }
+    }
+
+    /** Daftar berkas Unduhan/AGSI → resolveBridge(ok, JSON array string):
+     *  [{"name","size","modified","mime"}] terbaru dulu. Android 8–9 butuh
+     *  izin penyimpanan — belum ada → daftar kosong + pesan jelas. */
+    fun listSavedFiles(cbId: String) {
+        saveDocExecutor.execute {
+            val arr = JSONArray()
+            try {
+                if (Build.VERSION.SDK_INT >= 29) {
+                    val proj = arrayOf(
+                        MediaStore.MediaColumns.DISPLAY_NAME,
+                        MediaStore.MediaColumns.SIZE,
+                        MediaStore.MediaColumns.DATE_MODIFIED,
+                        MediaStore.MediaColumns.MIME_TYPE,
+                    )
+                    contentResolver.query(
+                        MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                        proj,
+                        "${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ?",
+                        arrayOf(Environment.DIRECTORY_DOWNLOADS + "/AGSI%"),
+                        "${MediaStore.MediaColumns.DATE_MODIFIED} DESC",
+                    )?.use { c ->
+                        while (c.moveToNext()) {
+                            val name = c.getString(0) ?: continue
+                            val obj = JSONObject()
+                            obj.put("name", name)
+                            obj.put("size", c.getLong(1))
+                            obj.put("modified", c.getLong(2) * 1000)
+                            obj.put("mime", c.getString(3) ?: mimeFromName(name))
+                            arr.put(obj)
+                        }
+                    }
+                } else if (ContextCompat.checkSelfPermission(
+                            this, Manifest.permission.WRITE_EXTERNAL_STORAGE
+                        ) == PackageManager.PERMISSION_GRANTED) {
+                    @Suppress("DEPRECATION")
+                    val dir = File(
+                        Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+                        "AGSI",
+                    )
+                    (dir.listFiles() ?: emptyArray())
+                            .filter { it.isFile }
+                            .sortedByDescending { it.lastModified() }
+                            .forEach { f ->
+                                val obj = JSONObject()
+                                obj.put("name", f.name)
+                                obj.put("size", f.length())
+                                obj.put("modified", f.lastModified())
+                                obj.put("mime", mimeFromName(f.name))
+                                arr.put(obj)
+                            }
+                }
+                runOnUiThread { resolveBridge(cbId, true, arr.toString()) }
+            } catch (e: Exception) {
+                Log.w(TAG, "listSavedFiles gagal", e)
+                runOnUiThread {
+                    resolveBridge(cbId, false, "daftar berkas gagal: ${e.message ?: e.javaClass.simpleName}")
+                }
+            }
+        }
+    }
+
+    /** Buka berkas tersimpan di penampil bawaan (PDF viewer, Excel, dsb.). */
+    fun openSavedFile(cbId: String, fileName: String) {
+        runOnUiThread {
+            try {
+                val uri = savedFileUri(fileName)
+                if (uri == null) {
+                    resolveBridge(cbId, false, "berkas tidak ditemukan: $fileName")
+                    return@runOnUiThread
+                }
+                startActivity(
+                    Intent(Intent.ACTION_VIEW).apply {
+                        setDataAndType(uri, mimeFromName(fileName))
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                )
+                resolveBridge(cbId, true, "dibuka")
+            } catch (e: ActivityNotFoundException) {
+                resolveBridge(cbId, false, "tidak ada aplikasi penampil untuk berkas ini")
+            } catch (e: Exception) {
+                resolveBridge(cbId, false, "berkas gagal dibuka: ${e.message ?: e.javaClass.simpleName}")
+            }
+        }
+    }
+
+    /** Bagikan berkas tersimpan via lembar bagikan Android. */
+    fun shareSavedFile(cbId: String, fileName: String) {
+        runOnUiThread {
+            try {
+                val uri = savedFileUri(fileName)
+                if (uri == null) {
+                    resolveBridge(cbId, false, "berkas tidak ditemukan: $fileName")
+                    return@runOnUiThread
+                }
+                startActivity(
+                    Intent.createChooser(
+                        Intent(Intent.ACTION_SEND).apply {
+                            type = mimeFromName(fileName)
+                            putExtra(Intent.EXTRA_STREAM, uri)
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        },
+                        "Bagikan berkas AGSI",
+                    )
+                )
+                resolveBridge(cbId, true, "lembar bagikan terbuka")
+            } catch (e: Exception) {
+                resolveBridge(cbId, false, "berkas gagal dibagikan: ${e.message ?: e.javaClass.simpleName}")
+            }
+        }
+    }
+
+    /** Hapus berkas tersimpan dari Unduhan/AGSI (milik aplikasi sendiri —
+     *  MediaStore Android 10+ menghapus tanpa dialog sistem). */
+    fun deleteSavedFile(cbId: String, fileName: String) {
+        saveDocExecutor.execute {
+            try {
+                val ok = if (Build.VERSION.SDK_INT >= 29) {
+                    val uri = savedFileUri(fileName)
+                    uri != null && contentResolver.delete(uri, null, null) > 0
+                } else {
+                    @Suppress("DEPRECATION")
+                    val f = File(
+                        Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+                        "AGSI/$fileName",
+                    )
+                    f.isFile && f.delete()
+                }
+                runOnUiThread {
+                    if (ok) resolveBridge(cbId, true, fileName)
+                    else resolveBridge(cbId, false, "berkas tidak ditemukan / tidak dapat dihapus")
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "deleteSavedFile gagal", e)
+                runOnUiThread {
+                    resolveBridge(cbId, false, "hapus gagal: ${e.message ?: e.javaClass.simpleName}")
+                }
+            }
+        }
+    }
+
     fun printPdfFile(cbId: String, base64: String, fileName: String) {
         val bytes = try {
             Base64.decode(base64, Base64.DEFAULT)

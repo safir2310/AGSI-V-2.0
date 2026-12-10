@@ -234,6 +234,46 @@ class AgsiNativeBridge(
         return true
     }
 
+    // ==================== BERKAS TERSIMPAN (v1.3.48) ====================
+    // Permintaan pemilik: "buat cetak struk laporan juga dapat di download
+    // dari aplikasi" — struk & laporan yang pernah disimpan kini dapat
+    // dibuka/bagikan/dihapus LAGI dari dalam aplikasi (sheet "Berkas
+    // Tersimpan" di web), tanpa File Manager. Daftar = Unduhan/AGSI
+    // (MediaStore Android 10+ / folder publik Android 8–9); buka/bagikan
+    // lewat URI konten resmi (pola kartu unduhan v1.3.28).
+
+    /**
+     * Daftar berkas Unduhan/AGSI — hasil via `window.__agsiNativeResult
+     * (cbId, ok, message)`: saat ok, `message` berisi JSON array
+     * [{"name","size","modified","mime"}] diurutkan terbaru dulu.
+     */
+    @JavascriptInterface
+    fun fileList(cbId: String) {
+        val activity = hostProvider() ?: return resolve(cbId, false, "aplikasi tidak aktif")
+        activity.main.post { activity.listSavedFiles(cbId) }
+    }
+
+    /** Buka berkas tersimpan di penampil bawaan (PDF viewer, Excel, dsb.). */
+    @JavascriptInterface
+    fun openSavedFile(cbId: String, fileName: String) {
+        val activity = hostProvider() ?: return resolve(cbId, false, "aplikasi tidak aktif")
+        activity.main.post { activity.openSavedFile(cbId, fileName) }
+    }
+
+    /** Bagikan berkas tersimpan via lembar bagikan Android (WhatsApp/email). */
+    @JavascriptInterface
+    fun shareSavedFile(cbId: String, fileName: String) {
+        val activity = hostProvider() ?: return resolve(cbId, false, "aplikasi tidak aktif")
+        activity.main.post { activity.shareSavedFile(cbId, fileName) }
+    }
+
+    /** Hapus berkas tersimpan dari Unduhan/AGSI. */
+    @JavascriptInterface
+    fun deleteSavedFile(cbId: String, fileName: String) {
+        val activity = hostProvider() ?: return resolve(cbId, false, "aplikasi tidak aktif")
+        activity.main.post { activity.deleteSavedFile(cbId, fileName) }
+    }
+
     /**
      * Saklar NOTIFIKASI LATAR BELAKANG dari halaman web (Profil → Notifikasi
      * Push). true = layanan pemantau (NotifPollerService) berjalan sehingga

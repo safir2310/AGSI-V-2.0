@@ -33,6 +33,11 @@ type NativeFileBridge = {
   saveDocChunk?: (cbId: string, chunkB64: string) => boolean;
   saveDocCommit?: (cbId: string) => boolean;
   saveDocAbort?: (cbId: string) => boolean;
+  /** v1.3.48 — BERKAS TERSIMPAN: daftar/buka/bagikan/hapus Unduhan/AGSI */
+  fileList?: (cbId: string) => boolean;
+  openSavedFile?: (cbId: string, fileName: string) => boolean;
+  shareSavedFile?: (cbId: string, fileName: string) => boolean;
+  deleteSavedFile?: (cbId: string, fileName: string) => boolean;
 };
 
 type NativeResult = { ok: boolean; message: string };
@@ -296,6 +301,82 @@ export async function webShareFile(
   } catch {
     return "failed";
   }
+}
+
+/* ===== BERKAS TERSIMPAN (v1.3.48 — permintaan pemilik: "buat cetak struk
+ * laporan juga dapat di download dari aplikasi") — struk & laporan yang
+ * pernah disimpan dapat dibuka/bagikan/dihapus LAGI dari dalam aplikasi,
+ * tanpa File Manager. Daftar = Unduhan/AGSI (MediaStore Android 10+ /
+ * folder publik Android 8–9); buka/bagikan lewat URI konten resmi
+ * (MediaStore / FileProvider — pola kartu unduhan). APK 1.3.48+. ===== */
+
+export type SavedFileInfo = {
+  name: string;
+  size: number;
+  modified: number;
+  mime: string;
+};
+
+export type SavedFilesResult = { ok: boolean; message: string; files: SavedFileInfo[] };
+
+/** Apakah daftar BERKAS TERSIMPAN tersedia (di dalam aplikasi Android 1.3.48+)? */
+export function nativeSavedFilesSupported(): boolean {
+  return appFileBridge()?.fileList != null;
+}
+
+/** Daftar berkas Unduhan/AGSI terbaru dulu — payload JSON dari native. */
+export async function nativeListSavedFiles(): Promise<SavedFilesResult> {
+  const res = await callBridgeWithCallback(
+    `fls_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+    (id) => {
+      if (!appFileBridge()?.fileList?.(id)) throw new Error("fileList gagal");
+    },
+    20_000,
+    "Waktu tunggu daftar berkas habis. Coba lagi.",
+  );
+  if (!res.ok) return { ok: false, message: res.message, files: [] };
+  try {
+    const parsed = JSON.parse(res.message) as SavedFileInfo[];
+    return { ok: true, message: "", files: Array.isArray(parsed) ? parsed : [] };
+  } catch {
+    return { ok: false, message: "daftar berkas tidak dapat dibaca", files: [] };
+  }
+}
+
+/** Buka berkas tersimpan di penampil bawaan (PDF viewer, Excel, dsb.). */
+export function nativeOpenSavedFile(fileName: string): Promise<NativeResult> {
+  return callBridgeWithCallback(
+    `fop_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+    (id) => {
+      if (!appFileBridge()?.openSavedFile?.(id, fileName)) throw new Error("openSavedFile gagal");
+    },
+    30_000,
+    "Buka berkas gagal — aplikasi penampil tidak merespons.",
+  );
+}
+
+/** Bagikan berkas tersimpan via lembar bagikan Android (WhatsApp/email). */
+export function nativeShareSavedFile(fileName: string): Promise<NativeResult> {
+  return callBridgeWithCallback(
+    `fsh_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+    (id) => {
+      if (!appFileBridge()?.shareSavedFile?.(id, fileName)) throw new Error("shareSavedFile gagal");
+    },
+    30_000,
+    "Bagikan berkas gagal — lembar bagikan tidak merespons.",
+  );
+}
+
+/** Hapus berkas tersimpan dari Unduhan/AGSI. */
+export function nativeDeleteSavedFile(fileName: string): Promise<NativeResult> {
+  return callBridgeWithCallback(
+    `fdl_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+    (id) => {
+      if (!appFileBridge()?.deleteSavedFile?.(id, fileName)) throw new Error("deleteSavedFile gagal");
+    },
+    30_000,
+    "Hapus berkas gagal — coba lagi.",
+  );
 }
 
 /**

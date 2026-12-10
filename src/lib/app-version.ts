@@ -25,8 +25,14 @@
  *  1.3.47 — PERBAIKAN CETAK LAPORAN ("Dialog Cetak Gagal / Koneksi aplikasi
  *  terputus"): file besar kini dikirim BERKEPING ke aplikasi (batas WebView
  *  ±1 MB tak pernah tersentuh) dan tetap AUTO-SAVE ke Unduhan/AGSI tanpa
- *  dialog; poster PNG dulu ter-encode ganda (rusak) — kini benar. */
-export const LATEST_APP_VERSION = "1.3.47";
+ *  dialog; poster PNG dulu ter-encode ganda (rusak) — kini benar.
+ *  1.3.48 — BERKAS TERSIMPAN di aplikasi ("buat cetak struk laporan juga
+ *  dapat di download dari aplikasi"): sheet daftar berkas Unduhan/AGSI —
+ *  struk & laporan yang pernah disimpan bisa dibuka, dibagikan, dihapus
+ *  LAGI dari dalam aplikasi (bridge fileList/openSavedFile/shareSavedFile/
+ *  deleteSavedFile). Laporan kini PDF A4 ASLI (laporan-pdf.ts) + cetak via
+ *  FILE PDF (dialog sistem) + feedback jelas saat dialog cetak gagal. */
+export const LATEST_APP_VERSION = "1.3.48";
 
 /** Lokasi APK di situs — diunduh lewat DownloadManager aplikasi (v1.1.0+) */
 export const APK_URL = "/agsi-app.apk";
