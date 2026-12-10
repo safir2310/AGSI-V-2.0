@@ -329,10 +329,17 @@ export async function nativeListSavedFiles(): Promise<SavedFilesResult> {
   const res = await callBridgeWithCallback(
     `fls_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
     (id) => {
-      if (!appFileBridge()?.fileList?.(id)) throw new Error("fileList gagal");
+      // fileList native mengembalikan void — JANGAN cek nilai baliknya!
+      // Rilis 1.3.48 perdana memeriksanya (void → undefined → dianggap
+      // gagal) sehingga "Waktu tunggu daftar berkas habis" muncul SEKETIKA
+      // padahal native berhasil menjawab (laporan pemilik, 10 Des 2026).
+      const b = appFileBridge();
+      if (!b?.fileList) throw new Error("fileList tidak tersedia");
+      b.fileList(id);
     },
     20_000,
     "Waktu tunggu daftar berkas habis. Coba lagi.",
+    BRIDGE_DEAD_MESSAGE,
   );
   if (!res.ok) return { ok: false, message: res.message, files: [] };
   try {
@@ -348,10 +355,14 @@ export function nativeOpenSavedFile(fileName: string): Promise<NativeResult> {
   return callBridgeWithCallback(
     `fop_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
     (id) => {
-      if (!appFileBridge()?.openSavedFile?.(id, fileName)) throw new Error("openSavedFile gagal");
+      // openSavedFile native void — cukup panggil (lihat catatan fileList).
+      const b = appFileBridge();
+      if (!b?.openSavedFile) throw new Error("openSavedFile tidak tersedia");
+      b.openSavedFile(id, fileName);
     },
     30_000,
     "Buka berkas gagal — aplikasi penampil tidak merespons.",
+    BRIDGE_DEAD_MESSAGE,
   );
 }
 
@@ -360,10 +371,14 @@ export function nativeShareSavedFile(fileName: string): Promise<NativeResult> {
   return callBridgeWithCallback(
     `fsh_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
     (id) => {
-      if (!appFileBridge()?.shareSavedFile?.(id, fileName)) throw new Error("shareSavedFile gagal");
+      // shareSavedFile native void — cukup panggil (lihat catatan fileList).
+      const b = appFileBridge();
+      if (!b?.shareSavedFile) throw new Error("shareSavedFile tidak tersedia");
+      b.shareSavedFile(id, fileName);
     },
     30_000,
     "Bagikan berkas gagal — lembar bagikan tidak merespons.",
+    BRIDGE_DEAD_MESSAGE,
   );
 }
 
@@ -372,10 +387,14 @@ export function nativeDeleteSavedFile(fileName: string): Promise<NativeResult> {
   return callBridgeWithCallback(
     `fdl_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
     (id) => {
-      if (!appFileBridge()?.deleteSavedFile?.(id, fileName)) throw new Error("deleteSavedFile gagal");
+      // deleteSavedFile native void — cukup panggil (lihat catatan fileList).
+      const b = appFileBridge();
+      if (!b?.deleteSavedFile) throw new Error("deleteSavedFile tidak tersedia");
+      b.deleteSavedFile(id, fileName);
     },
     30_000,
     "Hapus berkas gagal — coba lagi.",
+    BRIDGE_DEAD_MESSAGE,
   );
 }
 
