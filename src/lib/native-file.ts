@@ -193,10 +193,15 @@ export function nativeSaveFile(
   );
 }
 
-/** v1.3.47 — ukuran keping base64 (±180 ribu karakter ≈ 135 KB byte per
- *  panggilan jembatan) — jauh di bawah batas transaksi Binder WebView ±1 MB,
- *  renderer WebView tetap hidup. */
-const SAVE_DOC_CHUNK = 180_000;
+/** Ukuran keping base64 per panggilan jembatan. v1.3.47 memakai 180 ribu
+ *  karakter (≈135 KB byte) — di perangkat pemilik panggilan sebesar itu
+ *  DITOLAK WebView untuk file besar (melempar seketika → failFast "penyim-
+ *  panan dokumen terputus di tengah jalan"; laporan pemilik 10 Des 2026),
+ *  sementara struk kecil (1 keping <60 ribu karakter) selalu berhasil.
+ *  Kini 60 ribu karakter ≈ 45 KB per panggilan — 20× di bawah batas Binder
+ *  ±1 MB, tetap cepat: laporan 90 hari (beberapa ratus KB) = belasan
+ *  panggilan, selesai dalam hitungan milidetik. */
+const SAVE_DOC_CHUNK = 60_000;
 
 /**
  * SIMPAN FILE OTOMATIS (v1.3.47 — perbaikan "Dialog Cetak Gagal / Koneksi
@@ -225,22 +230,48 @@ export function nativeSaveFileAuto(
   const commit = bridge?.saveDocCommit;
   const b64 = rawBase64 ? text : utf8ToBase64(text);
   if (start && chunk && commit) {
-    const cbId = `doc_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-    return callBridgeWithCallback(
-      cbId,
-      (id) => {
-        if (!start(id, fileName, mimeType)) throw new Error("start gagal");
-        for (let i = 0; i < b64.length; i += SAVE_DOC_CHUNK) {
-          if (!chunk(id, b64.slice(i, i + SAVE_DOC_CHUNK))) throw new Error("keping gagal");
-        }
-        if (!commit(id)) throw new Error("commit gagal");
-      },
-      180_000,
-      "Waktu tunggu penyimpanan habis. Coba lagi.",
-      // Lemparan di tengah kepingan (start/chunk/commit false atau bridge
-      // mati) → buffer native bisa tertinggal; hasil untuk pemanggil sama:
-      // pesan gagal yang menjelaskan, bukan popup "koneksi terputus".
-      "Penyimpanan dokumen terputus di tengah jalan. Coba sekali lagi.",
+    // Satu sesi = SATU cbId baru (pengawas idempoten native, resolvedBridgeIds,
+    // membuang balasan kedua untuk cbId yang sama — ulangan harus cbId baru).
+    const kirim = (): Promise<NativeResult> => {
+      const cbId = `doc_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+      return callBridgeWithCallback(
+        cbId,
+        (id) => {
+          try {
+            if (!start(id, fileName, mimeType)) throw new Error("start ditolak");
+            for (let i = 0, n = 1; i < b64.length; i += SAVE_DOC_CHUNK, n++) {
+              if (!chunk(id, b64.slice(i, i + SAVE_DOC_CHUNK)))
+                throw new Error(`keping ${n}/${Math.ceil(b64.length / SAVE_DOC_CHUNK)} ditolak`);
+            }
+            if (!commit(id)) throw new Error("commit ditolak");
+          } catch (e) {
+            // Buffer native dibuang supaya sesi mandek tidak menumpuk
+            // (saveDocAbort ada sejak 1.3.47; jembatan sudah mati → diam).
+            try {
+              bridge?.saveDocAbort?.(id);
+            } catch {
+              /* biarkan */
+            }
+            throw e;
+          }
+        },
+        180_000,
+        "Waktu tunggu penyimpanan habis. Coba lagi.",
+        // Lemparan di tengah kepingan (start/chunk/commit false atau bridge
+        // mati) → hasil untuk pemanggil sama: pesan gagal yang menjelaskan,
+        // bukan popup "koneksi terputus".
+        "Penyimpanan dokumen terputus di tengah jalan. Coba sekali lagi.",
+      );
+    };
+    // Gagal tengah jalan diulang SEKALI dgn sesi baru (jeda 600 ms) — galat
+    // jembatan bisa sementara; pola sama dgn saveStrukPdfWithFallback.
+    // "dibatalkan" dan timeout tidak diulang.
+    return kirim().then((r1) =>
+      r1.ok || r1.message === "dibatalkan" || r1.message.includes("Waktu tunggu")
+        ? r1
+        : new Promise<NativeResult>((resolve) =>
+            setTimeout(() => void resolve(kirim()), 600),
+          ),
     );
   }
   return nativeSaveFile(text, fileName, mimeType);
