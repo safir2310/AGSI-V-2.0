@@ -26,6 +26,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { PaymentBadge, SourceBadge, StatusBadge } from "@/components/shared/StatusBadge";
 import { ReceiptSheet } from "@/components/shared/ReceiptSheet";
+import { reportTap } from "@/lib/diag";
 import { PhotoProofModal } from "@/components/shared/PhotoProofModal";
 import { useOrdersStore } from "@/lib/hooks";
 import { useNoticeStore, useUiStore } from "@/lib/store";
@@ -398,7 +399,11 @@ export function AdminOrdersView() {
                     <div className="flex shrink-0 items-center gap-1.5">
                       {/* Cetak struk — pratinjau lalu dialog cetak/Print PDF */}
                       <button
-                        onClick={() => setReceiptOrder(o)}
+                        onClick={() => {
+                          // Diagnostik ketukan (hanya terkirim di aplikasi)
+                          reportTap(`struk:${o.code}`);
+                          setReceiptOrder(o);
+                        }}
                         aria-label={`Cetak struk ${o.code}`}
                         title="Cetak struk"
                         className="press-effect flex h-9 w-9 items-center justify-center rounded-full border border-neutral-200 bg-white text-neutral-500 shadow-sm transition hover:border-orange-300 hover:text-orange-600"

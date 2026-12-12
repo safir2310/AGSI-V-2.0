@@ -14,6 +14,7 @@ import { AdminNewOrderWatcher, ChatNotifWatcher, CustomerNotifWatcher } from "@/
 import { NotifSuite } from "@/components/shared/NotifSuite";
 import { PushBridge } from "@/components/shared/PushBridge";
 import { ErrorReporter } from "@/components/shared/ErrorReporter";
+import { reportTap } from "@/lib/diag";
 import { SyncBridge } from "@/components/shared/SyncBridge";
 import { MotionText } from "@/components/motion/MotionRuntime";
 import { pageTransitionAnim, useMotionTarget, boxLoopAnim, useBindSpeed } from "@/components/motion/MotionRuntime";
@@ -50,6 +51,10 @@ export function AppShell() {
   const [booted, setBooted] = useState(false);
   const [user, setUser] = useState<AppUser | null>(null);
   const [showSplash, setShowSplash] = useState(true);
+  // v-perbaikan: splash terlepas PASTI lewat pengawas keras di bawah —
+  // lapisan ini (z-100, layar penuh, penangkap ketukan) tidak boleh pernah
+  // tinggal terpasang tak terlihat di WebView.
+  const [splashMounted, setSplashMounted] = useState(true);
   const [memberOpen, setMemberOpen] = useState(false);
   // v1.3.38 (permintaan pemilik): LONCENG notifikasi & gelembung melayang
   // DIHAPUS dari semua halaman (sebelumnya sudah tanpa lonceng utk admin).
@@ -166,6 +171,20 @@ export function AppShell() {
     };
   }, [splashMs]);
 
+  // ===== PENGAWAS KERAS SPLASH (perbaikan "klik tab Cetak Struk/Laporan
+  // tidak ada reaksi", laporan pemilik Des 2026) ===== splash ditutup dgn
+  // animasi keluar 0,45 dtk; AnimatePresence melepasnya HANYA bila animasi
+  // selesai. Bila animasi macet di WebView (rAF ditahan saat aplikasi
+  // kembali ke depan dsb.), lapisan tak terlihat itu tetap terpasang DI
+  // ATAS semua UI dan MENELAN SEMUA KETUKAN — tab terasa mati. Kini splash
+  // PASTI terlepas 0,9 dtk setelah ditutup (animasi normal selesai 0,45
+  // dtk, jadi pelepasan ini tak terasa bila semua sehat).
+  useEffect(() => {
+    if (showSplash) return;
+    const t = setTimeout(() => setSplashMounted(false), 900);
+    return () => clearTimeout(t);
+  }, [showSplash]);
+
   const handleLoginSuccess = useCallback(
     (u: AppUser) => {
       setUser(u);
@@ -231,6 +250,12 @@ export function AppShell() {
         ? "kurir"
         : view;
 
+  // Diagnostik pergantian tampilan (hanya terkirim di aplikasi) — melengkapi
+  // reportTap ketukan tab & tombol struk.
+  useEffect(() => {
+    if (user) reportTap(`view:${effectiveView}`);
+  }, [effectiveView, user]);
+
   // Navigasi bawah hanya untuk pelanggan & admin (bukan POS/kurir/auth)
   const navVariant =
     !!user && booted && effectiveView !== "pos" && effectiveView !== "kurir" && isAdminRole(user.role)
@@ -291,7 +316,7 @@ export function AppShell() {
 
       {/* ===== SPLASH PEMBUKA (varian animasi logo dari Motion Studio) ===== */}
       <AnimatePresence>
-        {showSplash && (
+        {splashMounted && (
           <SplashScreen
             key="splash"
             onDone={() => setShowSplash(false)}

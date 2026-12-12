@@ -14,6 +14,7 @@ import {
   UtensilsCrossed,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { reportTap } from "@/lib/diag";
 import { useCartStore, type AppView } from "@/lib/store";
 import { useChanged, useMotionTarget, badgeAnim, useBindSpeed } from "@/components/motion/MotionRuntime";
 
@@ -138,7 +139,10 @@ export function BottomNav({ variant, active, onSelect, pendingCount = 0 }: Botto
                   key={item.id}
                   type="button"
                   onClick={() => {
-                    // Ganti tab → nav selalu muncul lagi & acuan scroll segar
+                    // Diagnostik tab "tidak ada reaksi" (hanya terkirim di
+                    // aplikasi) + ganti tab → nav selalu muncul lagi & acuan
+                    // scroll segar
+                    reportTap(`nav:${item.id}`);
                     lastY.current = null;
                     setHidden(false);
                     onSelect(item.id);
