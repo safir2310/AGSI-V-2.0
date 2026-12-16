@@ -152,7 +152,8 @@ export const useUiStore = create<UiState>((set) => ({
 /* ================= NAVIGASI APLIKASI ================= */
 
 export type CustomerView = "home" | "menu" | "cart" | "orders" | "profile";
-export type AdminView = "dashboard" | "products" | "vouchers" | "orders" | "reports" | "profile";
+/** "studio" = AGSI POSTER & BANNER STUDIO (v1.4.0) — editor desain admin/owner */
+export type AdminView = "dashboard" | "products" | "vouchers" | "orders" | "reports" | "profile" | "studio";
 /** Beranda khusus kurir (role COURIER) — tugas antaran + lokasi pelanggan */
 export type CourierView = "kurir";
 export type AppView = CustomerView | AdminView | CourierView | "pos" | "auth";

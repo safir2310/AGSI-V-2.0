@@ -9,6 +9,7 @@ import { AppUpdateBanner } from "@/components/shared/AppUpdateBanner";
 import { CenterNotice } from "@/components/shared/CenterNotice";
 import { ConsentPopup } from "@/components/shared/ConsentPopup";
 import { PhoneUpdatePopup } from "@/components/shared/PhoneUpdatePopup";
+import { StudioView } from "@/components/studio/StudioView";
 import { MemberCardSheet } from "@/components/shared/MemberCardSheet";
 import { ChatSheet } from "@/components/shared/ChatSheet";
 import { AdminNewOrderWatcher, ChatNotifWatcher, CustomerNotifWatcher } from "@/components/shared/NotifWatchers";
@@ -108,6 +109,11 @@ export function AppShell() {
         return;
       }
       if (path.startsWith("/reports")) go("reports");
+      // v1.4.0 — AGSI POSTER & BANNER STUDIO (notifikasi/tautan dalam app)
+      if (path.startsWith("/studio") && user && isAdminRole(user.role)) {
+        go("studio");
+        return;
+      }
     };
     window.addEventListener("agsi-nav", onNav);
     return () => window.removeEventListener("agsi-nav", onNav);
@@ -318,6 +324,13 @@ export function AppShell() {
             phoneMissing={!user.phone}
             onRequestPhone={() => setPhonePopup("checkout")}
           />
+        );
+      // v1.4.0 — AGSI POSTER & BANNER STUDIO (admin/owner saja)
+      case "studio":
+        return isAdminRole(user.role) ? (
+          <StudioView user={user} onBack={() => go("dashboard")} />
+        ) : (
+          <AdminOrdersView />
         );
       // Kurir — beranda tugas antaran (alamat akurat + pin GPS pelanggan)
       case "kurir":

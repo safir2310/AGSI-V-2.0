@@ -406,6 +406,7 @@ export function ProfileView({ user, go, onLogout, onUserUpdate }: ProfileViewPro
         policyMenu,
         { icon: Monitor, label: "Buka Mode POS Kasir", desc: "Tampilan desktop/tablet untuk transaksi", onClick: () => go("pos") },
         { icon: ClipboardList, label: "Kelola Pesanan", desc: "Pantau & proses pesanan masuk", onClick: () => go("orders") },
+        { icon: Palette, label: "Poster & Banner Studio", desc: "Editor desain premium: poster, banner, iklan, menu (v1.4.0)", onClick: () => go("studio") },
         courierMenu,
         helpMenu,
         aboutMenu,

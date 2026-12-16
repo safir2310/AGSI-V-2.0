@@ -577,3 +577,27 @@ model GoogleHandoff {
 
   @@index([userId])
 }
+
+// ===== AGSI POSTER & BANNER STUDIO (v1.4.0) =====
+// Proyek desain (poster/banner/iklan) milik satu pengguna. `data` memuat
+// JSON desain lengkap (latar + daftar elemen bertipe) sehingga desain bisa
+// dibuka ulang dan diedit ulang — bukan gambar mati. `versions` = riwayat
+// versi (snapshot otomatis, maks 15) dan `exportLog` = riwayat ekspor.
+model DesignProject {
+  id        String    @id @default(cuid())
+  userId    String
+  name      String    @default("Desain Tanpa Judul")
+  folder    String    @default("Umum")
+  favorite  Boolean   @default(false)
+  width     Int       @default(1080)
+  height    Int       @default(1080)
+  data      Json
+  thumbnail String?
+  versions  Json      @default("[]")
+  exportLog Json      @default("[]")
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@index([userId])
+  @@index([updatedAt])
+}

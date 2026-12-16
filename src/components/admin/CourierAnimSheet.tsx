@@ -38,6 +38,7 @@ const WEIGHT_LABELS: Record<CourierAnimInfo["weight"], string> = {
 };
 /** Label & penjelasan preset gaya animasi spanduk (klasik + varian 3D). */
 const STYLE_LABELS: Record<CourierAnimInfo["animStyle"], string> = {
+  emoji: "Emoji Statis",
   klasik: "Klasik",
   flip3d: "Kartu 3D",
   carousel3d: "Karosel 3D",
@@ -45,6 +46,7 @@ const STYLE_LABELS: Record<CourierAnimInfo["animStyle"], string> = {
   swing3d: "Ayun 3D",
 };
 const STYLE_DESCS: Record<CourierAnimInfo["animStyle"], string> = {
+  emoji: "Tanpa animasi — emoji identitas outlet menemani teks spanduk.",
   klasik: "Teks terbuka wipe kiri → kanan seperti spanduk toko (bawaan).",
   flip3d: "Kapsul membalik dari atas seperti kartu 3D, melipat balik saat motor pergi.",
   carousel3d: "Kapsul masuk berputar seperti pintu karosel, keluar memutar menjauh.",

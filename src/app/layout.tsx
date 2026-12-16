@@ -154,6 +154,11 @@ export default function RootLayout({
   return (
     <html lang="id" suppressHydrationWarning>
       <head>
+        {/* Pustaka font Studio (Canva-like): dimuat sekali utk seluruh app —
+             digambar ke canvas Konva tajam pada ekspor resolusi apa pun */}
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700;800&family=Bebas+Neue&family=Oswald:wght@400;600;700&family=Anton&family=Playfair+Display:ital,wght@0,700;0,900;1,700&family=Lobster&family=Pacifico&family=Righteous&family=Archivo+Black&family=Merriweather:wght@700&family=Roboto:wght@400;700&family=Inter:wght@400;700&display=swap" />
         <script dangerouslySetInnerHTML={{ __html: CHUNK_GUARD_SCRIPT }} />
         <script dangerouslySetInnerHTML={{ __html: ENV_GUARD_SCRIPT }} />
         <script dangerouslySetInnerHTML={{ __html: APP_MODE_SCRIPT }} />

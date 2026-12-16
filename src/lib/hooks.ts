@@ -257,7 +257,7 @@ export const COURIER_ANIM_COLORS = [
 
 /** Preset gaya animasi spanduk 3D (Profil Admin → "Animasi Beranda") —
     klasik = wipe teks semula; sisanya varian transformasi 3D (perspektif CSS). */
-export const COURIER_ANIM_STYLES = ["klasik", "flip3d", "carousel3d", "zoom3d", "swing3d"] as const;
+export const COURIER_ANIM_STYLES = ["emoji", "klasik", "flip3d", "carousel3d", "zoom3d", "swing3d"] as const;
 
 export type CourierAnimInfo = {
   enabled: boolean;
