@@ -5,7 +5,7 @@
  * Kit/AI/Lapisan/QR) + panel PROPERTI elemen terpilih. Semua kontrol menulis
  * ke desain lewat EditorApi (state = sumber kebenaran).
  */
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ChevronUp, ChevronDown, Eye, EyeOff, Lock, LockOpen, Loader2, Sparkles,
   Trash2, Upload, Wand2, Scissors, WandSparkles,
@@ -14,11 +14,62 @@ import { BRAND, FONTS, LOGO_URL, PROMO_PRESETS, PHOTO_FILTERS, STICKERS, THEMES 
 import { TEMPLATES } from "@/lib/studio/templates";
 import { generateCaption, parsePrompt, suggestTypography } from "@/lib/studio/ai";
 import { urlToPngDataUrl } from "@/lib/studio/image-tools";
+import { renderThumbnail } from "@/lib/studio/thumbnail";
 import { cloneElement, DEFAULT_FILTERS, uid, type GroupEl, type ShapeEl, type StudioElement, type TextEl } from "@/lib/studio/types";
 import type { EditorApi } from "./StudioEditor";
 import { cn } from "@/lib/utils";
 
 export type PanelTab = "template" | "elemen" | "teks" | "gambar" | "brand" | "ai" | "layer" | "qr";
+
+/** Pratinjau template mini utk panel (sumber: renderThumbnail). */
+function PanelThumb({ id, w, h }: { id: string; w: number; h: number }) {
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    let alive = true;
+    const t = TEMPLATES.find((x) => x.id === id);
+    if (t) void renderThumbnail(`tpl:${id}`, t.build(), 220).then((u) => alive && setUrl(u));
+    return () => {
+      alive = false;
+    };
+  }, [id]);
+  return (
+    <div className="flex w-full items-center justify-center overflow-hidden rounded-xl bg-neutral-100 ring-1 ring-neutral-200/70" style={{ aspectRatio: `${w}/${h}` }}>
+      {url ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={url} alt="" className="h-full w-full object-contain" loading="lazy" />
+      ) : (
+        <Loader2 className="h-3.5 w-3.5 animate-spin text-neutral-300" />
+      )}
+    </div>
+  );
+}
+
+/** Ikon bentuk visual (SVG inline, warna brand) — gaya panel Elemen Canva. */
+function ShapeGlyph({ shape }: { shape: string }) {
+  const f = "url(#gstudio)";
+  const defs = (
+    <defs>
+      <linearGradient id="gstudio" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stopColor="#F97316" />
+        <stop offset="100%" stopColor="#EA580C" />
+      </linearGradient>
+    </defs>
+  );
+  const common = { width: 22, height: 22, viewBox: "0 0 24 24", fill: f } as const;
+  return (
+    <svg {...common}>
+      {defs}
+      {shape === "rect" && <rect x="2.5" y="5" width="19" height="14" rx="4" />}
+      {shape === "ellipse" && <ellipse cx="12" cy="12" rx="9.5" ry="7.5" />}
+      {shape === "triangle" && <path d="M12 3.5 21.5 20h-19Z" />}
+      {shape === "star" && <path d="M12 2.5l2.6 6 6.4.5-4.9 4.2 1.5 6.3L12 16l-5.6 3.5 1.5-6.3L3 9l6.4-.5Z" />}
+      {shape === "line" && <rect x="2.5" y="10.5" width="19" height="3" rx="1.5" />}
+      {shape === "arrow" && <path d="M2.5 10.5h12V6l7 6-7 6v-4.5h-12Z" />}
+      {shape === "heart" && <path d="M12 21C6 16.5 2.5 13 2.5 9.3 2.5 6.4 4.7 4.5 7.3 4.5c1.8 0 3.5 1 4.7 2.6C13.2 5.5 14.9 4.5 16.7 4.5c2.6 0 4.8 1.9 4.8 4.8 0 3.7-3.5 7.2-9.5 11.7Z" />}
+      {shape === "polygon" && <path d="M12 2.8l7.4 4.3v8.6L12 20 4.6 15.7V7.1Z" />}
+    </svg>
+  );
+}
 
 /* ===================== PANEL KIRI ===================== */
 export function StudioLeftPanel({ api }: { api: EditorApi }) {
@@ -30,28 +81,31 @@ export function StudioLeftPanel({ api }: { api: EditorApi }) {
       {s && <p className="text-[10px] font-medium opacity-60">{s}</p>}
     </div>
   );
-  const chip = "press-effect rounded-lg border border-current/10 px-2.5 py-1.5 text-[11px] font-bold transition hover:bg-black/5";
+  const chip = "press-effect rounded-xl border border-neutral-200 bg-white px-2.5 py-1.5 text-[11px] font-bold transition hover:border-orange-300 hover:bg-orange-50";
 
   if (panel === "template") {
     const cats = Array.from(new Set(TEMPLATES.map((t) => t.category)));
     return (
       <div>
-        {head("Template Premium", "Siap edit — klik untuk memakai (mengganti kanvas)") }
+        {head("Template Premium", "Klik untuk memakai — mengganti kanvas")}
         {cats.map((c) => (
           <div key={c} className="mb-3">
             <p className="mb-1.5 text-[10px] font-black uppercase tracking-widest opacity-50">{c}</p>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-2 gap-2.5">
               {TEMPLATES.filter((t) => t.category === c).map((t) => (
                 <button
                   key={t.id}
                   onClick={() => api.api.addTemplate(t.id)}
-                  className="press-effect group rounded-xl border border-current/10 p-2 text-left transition hover:border-orange-400 hover:bg-orange-50"
+                  className="press-effect group rounded-2xl p-0.5 text-left transition hover:-translate-y-0.5"
                 >
-                  <div className="mb-1 flex items-center justify-between">
-                    <span className="text-[11px] font-black leading-tight">{t.name}</span>
-                    {t.premium && !api.premium && <span className="rounded bg-amber-100 px-1 text-[8px] font-black text-amber-700">PRO</span>}
+                  <div className="relative">
+                    <PanelThumb id={t.id} w={t.w} h={t.h} />
+                    {t.premium && !api.premium && (
+                      <span className="absolute right-1.5 top-1.5 rounded-md bg-amber-400 px-1.5 py-0.5 text-[8px] font-black text-amber-900 shadow">PRO</span>
+                    )}
                   </div>
-                  <span className="text-[9px] font-bold opacity-50">{t.w}×{t.h}</span>
+                  <p className="mt-1 truncate px-0.5 text-[10px] font-black leading-tight">{t.name}</p>
+                  <p className="px-0.5 text-[8px] font-bold opacity-45">{t.w}×{t.h}</p>
                 </button>
               ))}
             </div>
@@ -105,9 +159,9 @@ export function StudioLeftPanel({ api }: { api: EditorApi }) {
         {head("Bentuk", "Klik untuk menambah ke kanvas")}
         <div className="mb-3 grid grid-cols-4 gap-2">
           {([["rect", "Kotak"], ["ellipse", "Bulat"], ["triangle", "Segitiga"], ["star", "Bintang"], ["line", "Garis"], ["arrow", "Panah"], ["heart", "Hati"], ["polygon", "Poligon"]] as const).map(([s, l]) => (
-            <button key={s} onClick={() => addShape(s)} className={cn(chip, "flex flex-col items-center py-2")}>
-              <span className="text-lg leading-none">{({ rect: "▭", ellipse: "◯", triangle: "△", star: "★", line: "─", arrow: "→", heart: "♥", polygon: "⬡" } as Record<string, string>)[s]}</span>
-              {l}
+            <button key={s} onClick={() => addShape(s)} className={cn(chip, "flex flex-col items-center gap-1 py-2.5")}>
+              <ShapeGlyph shape={s} />
+              <span className="text-[9px]">{l}</span>
             </button>
           ))}
         </div>
@@ -136,12 +190,23 @@ export function StudioLeftPanel({ api }: { api: EditorApi }) {
         </div>
         {head("Badge, Label & CTA", "Preset siap pakai — teks bisa diedit")}
         <div className="flex flex-wrap gap-1.5">
-          {PROMO_PRESETS.map((p) => (
-            <button key={p.key} onClick={() => addBadge(p.key)} className={cn(chip, "flex items-center gap-1")}>
-              {p.label}
-              {p.premium && !api.premium && <span className="rounded bg-amber-100 px-1 text-[8px] font-black text-amber-700">PRO</span>}
-            </button>
-          ))}
+          {PROMO_PRESETS.map((p) => {
+            const m = p.make({ text: "" });
+            const terkunci = p.premium && !api.premium;
+            return (
+              <button
+                key={p.key}
+                onClick={() => addBadge(p.key)}
+                disabled={terkunci}
+                title={p.label}
+                className="press-effect flex items-center gap-1 rounded-full px-3 py-1.5 text-[10px] font-black shadow-sm ring-1 ring-black/10 transition hover:-translate-y-0.5 disabled:opacity-50"
+                style={{ background: m.bg, color: m.fg }}
+              >
+                {m.text.length > 16 ? `${m.text.slice(0, 16)}…` : m.text}
+                {terkunci && " 🔒"}
+              </button>
+            );
+          })}
         </div>
       </div>
     );
@@ -162,15 +227,25 @@ export function StudioLeftPanel({ api }: { api: EditorApi }) {
     return (
       <div>
         {head("Tambah Teks", "Dua-ketuk teks di kanvas untuk mengedit langsung")}
-        <div className="mb-3 flex flex-wrap gap-1.5">
-          <button onClick={() => addText({ text: "Judul Utama", fontSize: 96, fontFamily: "Bebas Neue", y: api.design.h * 0.18 })} className={chip}>Judul Besar</button>
-          <button onClick={() => addText({ text: "Subjudul", fontSize: 48 })} className={chip}>Subjudul</button>
-          <button onClick={() => addText({ text: "Isi teks penjelasan di sini.", fontSize: 30, bold: false, lineHeight: 1.5 })} className={chip}>Teks Isi</button>
+        <div className="mb-3 space-y-1.5">
+          <button onClick={() => addText({ text: "Judul Utama", fontSize: 96, fontFamily: "Bebas Neue", y: api.design.h * 0.18 })} className="press-effect w-full rounded-2xl border border-neutral-200 bg-white px-4 py-3 text-left transition hover:border-orange-300 hover:bg-orange-50">
+            <span className="block text-[26px] font-black leading-none tracking-tight" style={{ fontFamily: '"Bebas Neue", sans-serif' }}>Tambah judul besar</span>
+            <span className="text-[9px] font-bold opacity-45">Bebas Neue • 96px</span>
+          </button>
+          <button onClick={() => addText({ text: "Subjudul", fontSize: 48 })} className="press-effect w-full rounded-2xl border border-neutral-200 bg-white px-4 py-3 text-left transition hover:border-orange-300 hover:bg-orange-50">
+            <span className="block text-[17px] font-bold leading-tight">Tambah subjudul</span>
+            <span className="text-[9px] font-bold opacity-45">Poppins • 48px</span>
+          </button>
+          <button onClick={() => addText({ text: "Isi teks penjelasan di sini.", fontSize: 30, bold: false, lineHeight: 1.5 })} className="press-effect w-full rounded-2xl border border-neutral-200 bg-white px-4 py-3 text-left transition hover:border-orange-300 hover:bg-orange-50">
+            <span className="block text-[13px] font-medium leading-snug">Tambah teks isi</span>
+            <span className="text-[9px] font-bold opacity-45">Poppins • 30px</span>
+          </button>
           <button
             onClick={() => addText({ text: "TEKS MELALENGKUNG".replace("MELA", "MEL"), fontSize: 56, fontFamily: "Oswald", curve: Math.round(api.design.w * 0.28), y: api.design.h * 0.1 })}
-            className={chip}
+            className="press-effect w-full rounded-2xl border border-neutral-200 bg-white px-4 py-3 text-left transition hover:border-orange-300 hover:bg-orange-50"
           >
-            Teks Melengkung
+            <span className="block text-[15px] font-black leading-tight" style={{ fontFamily: '"Oswald", sans-serif' }}>Teks Melengkung ∪</span>
+            <span className="text-[9px] font-bold opacity-45">Oswald • lengkung atas/bawah</span>
           </button>
         </div>
         {head("Pustaka Font", selText ? "Klik font → diterapkan ke teks terpilih" : "Pilih teks dulu untuk menerapkan font")}

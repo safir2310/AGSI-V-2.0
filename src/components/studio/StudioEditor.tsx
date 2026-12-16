@@ -1423,23 +1423,35 @@ export function StudioEditor({
 
   const darkCls = dark ? "bg-neutral-900 text-neutral-100" : "bg-neutral-100 text-neutral-900";
   const chromeCls = dark ? "bg-neutral-800 border-neutral-700" : "bg-white border-neutral-200";
+  const kanvasCls = dark ? "bg-[#141414]" : "bg-[#EBECF0]";
+  const [zoomMenu, setZoomMenu] = useState(false);
+  /** Pas-lebar: skala agar seluruh desain terlihat di area kanvas. */
+  const fitZoom = useCallback(() => {
+    const wrap = wrapRef.current;
+    if (!wrap) return;
+    const z = Math.min((wrap.clientWidth - 48) / design.w, (wrap.clientHeight - 48) / design.h, 1);
+    setZoomSafe(Math.max(0.05, z));
+    setZoomMenu(false);
+  }, [design.w, design.h, setZoomSafe]);
 
   return (
     <div className={`flex h-full min-h-0 flex-col overflow-hidden ${darkCls}`}>
-      {/* ===== HEADER ===== */}
-      <header className={`flex shrink-0 items-center gap-2 border-b px-3 py-2 ${chromeCls}`}>
+      {/* ===== HEADER — gaya top bar Canva ===== */}
+      <header className={`flex shrink-0 items-center gap-2 border-b px-3 py-2 shadow-sm ${chromeCls}`}>
         <button onClick={onBack} className="press-effect flex h-9 w-9 items-center justify-center rounded-xl hover:bg-black/5" aria-label="Kembali">
           <ArrowLeft className="h-4.5 w-4.5" />
         </button>
-        <input
-          value={name}
-          onChange={(e) => renameProject(e.target.value.slice(0, 80))}
-          className="min-w-0 flex-1 truncate rounded-lg bg-transparent px-2 py-1 text-sm font-black outline-none hover:bg-black/5 focus:bg-black/10"
-          aria-label="Nama proyek"
-        />
-        <span className="hidden text-[10px] font-bold sm:block">
-          {saving === "saving" ? "Menyimpan…" : saving === "dirty" ? "Perubahan belum tersimpan" : "Tersimpan ✓"}
-        </span>
+        <div className="flex min-w-0 flex-1 items-center gap-2">
+          <input
+            value={name}
+            onChange={(e) => renameProject(e.target.value.slice(0, 80))}
+            className="min-w-0 max-w-[240px] truncate rounded-lg bg-transparent px-2 py-1 text-sm font-black outline-none hover:bg-black/5 focus:bg-black/10"
+            aria-label="Nama proyek"
+          />
+          <span className={`hidden shrink-0 rounded-full px-2 py-0.5 text-[9px] font-black sm:block ${saving === "saved" ? "bg-green-100 text-green-700" : saving === "saving" ? "bg-amber-100 text-amber-700" : "bg-neutral-200 text-neutral-600"}`}>
+            {saving === "saving" ? "Menyimpan…" : saving === "dirty" ? "Belum tersimpan" : "Tersimpan ✓"}
+          </span>
+        </div>
         <div className={`flex items-center gap-0.5 rounded-xl border p-0.5 ${chromeCls}`}>
           <button onClick={undo} disabled={!api.canUndo} className="press-effect flex h-8 w-8 items-center justify-center rounded-lg disabled:opacity-30 hover:bg-black/5" aria-label="Urungkan"><Undo2 className="h-4 w-4" /></button>
           <button onClick={redo} disabled={!api.canRedo} className="press-effect flex h-8 w-8 items-center justify-center rounded-lg disabled:opacity-30 hover:bg-black/5" aria-label="Ulangi"><Redo2 className="h-4 w-4" /></button>
@@ -1452,36 +1464,37 @@ export function StudioEditor({
             commit();
             setExportOpen(true);
           }}
-          className="press-effect flex h-9 items-center gap-1.5 rounded-xl bg-orange-600 px-3.5 text-xs font-black text-white shadow-lg shadow-orange-600/25 transition hover:bg-orange-700"
+          className="press-effect flex h-9 items-center gap-1.5 rounded-xl bg-gradient-to-r from-orange-600 to-orange-500 px-3.5 text-xs font-black text-white shadow-lg shadow-orange-600/30 transition hover:brightness-105"
         >
           <Sparkles className="h-4 w-4" /> Ekspor
         </button>
       </header>
 
       <div className="flex min-h-0 flex-1">
-        {/* ===== PANEL KIRI (desktop) ===== */}
-        <nav className={`hidden w-14 shrink-0 flex-col items-center gap-1 border-r py-2 md:flex ${chromeCls}`}>
+        {/* ===== RAIL KIRI — ikon + label, gaya sidebar Canva ===== */}
+        <nav className={`hidden w-[72px] shrink-0 flex-col items-center gap-1 border-r py-2 md:flex ${chromeCls}`}>
           {PANEL_TABS.map((t) => (
             <button
               key={t.key}
               onClick={() => setPanel(panel === t.key ? null : (t.key as PanelTab))}
-              className={`press-effect flex h-11 w-11 flex-col items-center justify-center rounded-xl text-[8px] font-bold transition ${panel === t.key ? "bg-orange-600 text-white shadow-md" : "hover:bg-black/5"}`}
+              className={`press-effect flex h-14 w-16 flex-col items-center justify-center gap-0.5 rounded-2xl text-[9px] font-black transition ${panel === t.key ? "bg-orange-600 text-white shadow-md shadow-orange-600/30" : "hover:bg-black/5"}`}
               title={t.label}
             >
-              <t.icon className="h-4.5 w-4.5" />
+              <t.icon className="h-[18px] w-[18px]" />
+              {t.label}
             </button>
           ))}
         </nav>
 
         {/* ===== PANEL ISI (bila terbuka) ===== */}
         {panel && (
-          <aside className={`absolute inset-y-0 left-14 z-30 hidden w-72 shrink-0 overflow-y-auto border-r md:block ${chromeCls}`}>
+          <aside className={`absolute inset-y-0 left-[72px] z-30 hidden w-72 shrink-0 overflow-y-auto border-r md:block ${chromeCls}`}>
             <StudioLeftPanel api={api} />
           </aside>
         )}
 
         {/* ===== KANVAS ===== */}
-        <main className="relative min-w-0 flex-1 overflow-auto" ref={wrapRef}>
+        <main className={`relative min-w-0 flex-1 overflow-auto ${kanvasCls}`} ref={wrapRef}>
           <div className="flex min-h-full min-w-full items-center justify-center p-4" style={{ minWidth: design.w * zoom + 64, minHeight: design.h * zoom + 64 }}>
             <div
               className="relative rounded-2xl shadow-2xl ring-1 ring-black/10"
@@ -1504,13 +1517,27 @@ export function StudioEditor({
               )}
             </div>
           </div>
-          {/* kontrol zoom */}
-          <div className={`absolute bottom-3 left-3 flex items-center gap-1 rounded-xl border px-1.5 py-1 shadow-lg ${chromeCls}`}>
+          {/* kontrol zoom — pill dropdown gaya Canva */}
+          <div className={`absolute bottom-3 left-3 flex items-center gap-1 rounded-2xl border px-1.5 py-1 shadow-xl ${chromeCls}`}>
             <button onClick={() => setZoomSafe(zoom / 1.25)} className="press-effect rounded-lg p-1.5 hover:bg-black/5" aria-label="Perkecil"><ZoomOut className="h-4 w-4" /></button>
-            <span className="w-12 text-center text-[11px] font-black">{Math.round(zoom * 100)}%</span>
+            <button onClick={() => setZoomMenu(!zoomMenu)} className="press-effect w-12 rounded-lg text-center text-[11px] font-black hover:bg-black/5" aria-label="Pilih zoom">
+              {Math.round(zoom * 100)}%
+            </button>
             <button onClick={() => setZoomSafe(zoom * 1.25)} className="press-effect rounded-lg p-1.5 hover:bg-black/5" aria-label="Perbesar"><ZoomIn className="h-4 w-4" /></button>
             <button onClick={() => setShowGrid(!showGrid)} className={`press-effect rounded-lg p-1.5 ${showGrid ? "bg-orange-600 text-white" : "hover:bg-black/5"}`} aria-label="Grid"><Grid3x3 className="h-4 w-4" /></button>
             <button onClick={() => setSnap(!snap)} className={`press-effect rounded-lg p-1.5 ${snap ? "bg-orange-600 text-white" : "hover:bg-black/5"}`} aria-label="Snap"><Magnet className="h-4 w-4" /></button>
+            {zoomMenu && (
+              <div className={`absolute bottom-11 left-0 z-30 w-36 overflow-hidden rounded-2xl border shadow-2xl ${chromeCls}`}>
+                {[
+                  { l: "Fit halaman", a: fitZoom },
+                  { l: "100%", a: () => { setZoomSafe(1); setZoomMenu(false); } },
+                  { l: "50%", a: () => { setZoomSafe(0.5); setZoomMenu(false); } },
+                  { l: "25%", a: () => { setZoomSafe(0.25); setZoomMenu(false); } },
+                ].map((o) => (
+                  <button key={o.l} onClick={o.a} className="block w-full px-4 py-2.5 text-left text-[11px] font-black hover:bg-black/5">{o.l}</button>
+                ))}
+              </div>
+            )}
           </div>
         </main>
 

@@ -17,6 +17,7 @@ import { apiFetch } from "@/lib/api";
 import { useNoticeStore } from "@/lib/store";
 import type { AppUser } from "@/lib/types";
 import { TEMPLATES } from "@/lib/studio/templates";
+import { renderThumbnail } from "@/lib/studio/thumbnail";
 import { cloneElement, uid, type Design, type StudioProject, type VersionSnapshot, type ExportEntry } from "@/lib/studio/types";
 import { StudioEditor } from "./StudioEditor";
 import { cn } from "@/lib/utils";
@@ -88,37 +89,73 @@ export function StudioView({ user, onBack }: { user: AppUser; onBack: () => void
   }
 
   return (
-    <div className="flex h-full flex-col overflow-y-auto bg-gradient-to-b from-orange-50 via-white to-amber-50 px-4 pb-8 pt-4">
+    <div className="flex h-full flex-col overflow-y-auto bg-[#F6F6F9] px-4 pb-10 pt-4">
       <header className="mb-4 flex items-center gap-3">
-        <button onClick={onBack} className="press-effect flex h-10 w-10 items-center justify-center rounded-xl bg-white shadow-md ring-1 ring-orange-100 hover:bg-orange-50" aria-label="Kembali">
+        <button onClick={onBack} className="press-effect flex h-10 w-10 items-center justify-center rounded-xl bg-white shadow-md ring-1 ring-neutral-200/70 hover:bg-orange-50" aria-label="Kembali">
           <X className="h-5 w-5 text-orange-600" />
         </button>
         <div className="min-w-0 flex-1">
-          <h1 className="flex items-center gap-1.5 text-lg font-black text-neutral-900">
+          <h1 className="flex items-center gap-1.5 text-lg font-black tracking-tight text-neutral-900">
             <Sparkles className="h-5 w-5 text-orange-600" /> Poster & Banner Studio
           </h1>
           <p className="text-[11px] font-semibold text-neutral-500">Editor desain premium — poster, banner, iklan, menu.</p>
         </div>
         <button
           onClick={() => setNewPicker(true)}
-          className="press-effect flex h-10 items-center gap-1.5 rounded-xl bg-orange-600 px-4 text-xs font-black text-white shadow-lg shadow-orange-600/25 hover:bg-orange-700"
+          className="press-effect flex h-10 items-center gap-1.5 rounded-xl bg-gradient-to-r from-orange-600 to-orange-500 px-4 text-xs font-black text-white shadow-lg shadow-orange-600/25 transition hover:brightness-105"
         >
-          <Plus className="h-4 w-4" /> Baru
+          <Plus className="h-4 w-4" /> Buat Desain
         </button>
       </header>
 
+      {/* ===== MULAI DESAIN BARU — galeri template berthumbnail (gaya Canva) ===== */}
+      <section className="mb-5">
+        <div className="mb-2 flex items-end justify-between">
+          <p className="text-[13px] font-black text-neutral-900">Mulai desain baru</p>
+          <button onClick={() => setNewPicker(true)} className="press-effect text-[11px] font-black text-orange-600 hover:underline">
+            Lihat semua template →
+          </button>
+        </div>
+        <div className="-mx-1 flex gap-3 overflow-x-auto px-1 pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          <button
+            onClick={() => void buatBaru(null)}
+            disabled={creating}
+            className="press-effect group flex w-36 shrink-0 flex-col items-center justify-center gap-1.5 rounded-2xl border-2 border-dashed border-neutral-300 bg-white py-7 transition hover:border-orange-400 hover:bg-orange-50"
+          >
+            <span className="flex h-9 w-9 items-center justify-center rounded-full bg-orange-600 text-white shadow-lg shadow-orange-600/30 transition group-hover:scale-110">
+              <Plus className="h-5 w-5" />
+            </span>
+            <span className="text-[11px] font-black text-neutral-700">Kanvas Kosong</span>
+            <span className="text-[9px] font-bold text-neutral-400">1080 × 1080</span>
+          </button>
+          {TEMPLATES.slice(0, 9).map((t) => (
+            <button key={t.id} onClick={() => void buatBaru(t.id)} disabled={creating} className="press-effect w-36 shrink-0 text-left">
+              <div className="relative overflow-hidden rounded-2xl bg-white shadow-md ring-1 ring-neutral-200/70 transition hover:-translate-y-0.5 hover:shadow-xl">
+                <TemplateThumb id={t.id} w={t.w} h={t.h} />
+                {t.premium && (
+                  <span className="absolute right-1.5 top-1.5 rounded-md bg-amber-400 px-1.5 py-0.5 text-[8px] font-black text-amber-900 shadow">PRO</span>
+                )}
+              </div>
+              <p className="mt-1.5 truncate text-[11px] font-black text-neutral-800">{t.name}</p>
+              <p className="text-[9px] font-bold text-neutral-400">{t.w}×{t.h}</p>
+            </button>
+          ))}
+        </div>
+      </section>
+
       {/* filter folder */}
-      <div className="mb-3 flex flex-wrap gap-1.5">
+      <div className="mb-3 flex flex-wrap items-center gap-1.5">
+        <p className="mr-1 text-[13px] font-black text-neutral-900">Desain terbaru</p>
         {folders.map((f) => (
           <button
             key={f}
             onClick={() => setFolder(f)}
             className={cn(
-              "press-effect flex items-center gap-1 rounded-xl border px-3 py-1.5 text-[11px] font-black transition",
-              folder === f ? "border-orange-500 bg-orange-600 text-white" : "border-orange-100 bg-white text-neutral-600 hover:bg-orange-50",
+              "press-effect flex items-center gap-1 rounded-full border px-3 py-1.5 text-[11px] font-black transition",
+              folder === f ? "border-transparent bg-orange-600 text-white shadow-md shadow-orange-600/25" : "border-neutral-200 bg-white text-neutral-600 hover:bg-neutral-50",
             )}
           >
-            <Folder className="h-3.5 w-3.5" /> {f}
+            {f !== "Semua" && <Folder className="h-3.5 w-3.5" />} {f}
           </button>
         ))}
       </div>
@@ -137,21 +174,24 @@ export function StudioView({ user, onBack }: { user: AppUser; onBack: () => void
       ) : (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
           {list.map((p) => (
-            <motion.div key={p.id} layout className="overflow-hidden rounded-2xl bg-white shadow-md ring-1 ring-orange-100">
-              <button onClick={() => setOpenId(p.id)} className="block w-full">
-                {p.thumbnail ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={p.thumbnail} alt={p.name} className="aspect-video w-full bg-orange-50 object-cover" />
-                ) : (
-                  <div className="flex aspect-video w-full items-center justify-center bg-orange-50">
-                    <LayoutTemplate className="h-8 w-8 text-orange-200" />
-                  </div>
-                )}
+            <motion.div key={p.id} layout className="group overflow-hidden rounded-2xl bg-white shadow-md ring-1 ring-neutral-200/70 transition hover:-translate-y-0.5 hover:shadow-xl">
+              <button onClick={() => setOpenId(p.id)} className="relative block w-full">
+                <div className="flex w-full items-center justify-center bg-neutral-100" style={{ aspectRatio: `${p.width}/${Math.max(p.height, 1)}`, maxHeight: 260 }}>
+                  {p.thumbnail ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={p.thumbnail} alt={p.name} className="h-full w-full object-contain" />
+                  ) : (
+                    <LayoutTemplate className="h-8 w-8 text-neutral-300" />
+                  )}
+                </div>
+                <div className="pointer-events-none absolute inset-x-0 bottom-0 flex justify-end gap-1 bg-gradient-to-t from-black/45 to-transparent p-1.5 opacity-0 transition group-hover:opacity-100">
+                  <span className="rounded-lg bg-white/90 px-2 py-1 text-[9px] font-black text-neutral-700 shadow">Buka & edit</span>
+                </div>
               </button>
               <div className="p-2.5">
                 <p className="truncate text-[12px] font-black text-neutral-900">{p.name}</p>
                 <p className="text-[10px] font-bold text-neutral-400">{new Date(p.updatedAt).toLocaleString("id-ID", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })} • {p.width}×{p.height}</p>
-                <div className="mt-1.5 flex items-center gap-1">
+                <div className="mt-1.5 flex flex-wrap items-center gap-0.5">
                   <IconBtn title="Favorit" onClick={async () => { await apiFetch(`/api/studio/projects/${p.id}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ favorite: !p.favorite }) }); void muat(); }} className={p.favorite ? "text-red-500" : ""}>
                     <Heart className={cn("h-3.5 w-3.5", p.favorite && "fill-current")} />
                   </IconBtn>
@@ -183,19 +223,25 @@ export function StudioView({ user, onBack }: { user: AppUser; onBack: () => void
       {/* ===== pilih template baru ===== */}
       {newPicker && (
         <div className="fixed inset-0 z-[110] flex items-center justify-center bg-neutral-900/70 p-4 backdrop-blur-sm" onClick={() => setNewPicker(false)}>
-          <div className="max-h-[84dvh] w-full max-w-lg overflow-y-auto rounded-3xl bg-white p-4 shadow-2xl" onClick={(e) => e.stopPropagation()}>
-            <div className="mb-2 flex items-center justify-between">
+          <div className="max-h-[84dvh] w-full max-w-2xl overflow-y-auto rounded-3xl bg-white p-4 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+            <div className="mb-3 flex items-center justify-between">
               <p className="text-sm font-black">Mulai Desain Baru</p>
               <button onClick={() => setNewPicker(false)} className="press-effect rounded-lg p-1 hover:bg-neutral-100"><X className="h-4 w-4" /></button>
             </div>
-            <button onClick={() => void buatBaru(null)} disabled={creating} className="press-effect mb-3 flex w-full items-center gap-2 rounded-2xl border-2 border-dashed border-orange-300 bg-orange-50 py-3 text-xs font-black text-orange-700 hover:bg-orange-100">
+            <button onClick={() => void buatBaru(null)} disabled={creating} className="press-effect mb-3 flex w-full items-center gap-2 rounded-2xl border-2 border-dashed border-neutral-300 bg-white py-3 text-xs font-black text-neutral-700 hover:border-orange-400 hover:bg-orange-50">
               <Plus className="h-4 w-4" /> Kanvas Kosong 1080×1080
             </button>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
               {TEMPLATES.map((t) => (
-                <button key={t.id} onClick={() => void buatBaru(t.id)} disabled={creating} className="press-effect rounded-2xl border border-neutral-200 p-2.5 text-left transition hover:border-orange-400 hover:bg-orange-50">
-                  <p className="text-[12px] font-black leading-tight">{t.name}</p>
-                  <p className="text-[10px] font-bold text-neutral-400">{t.w}×{t.h}{t.premium ? " • Premium" : ""}</p>
+                <button key={t.id} onClick={() => void buatBaru(t.id)} disabled={creating} className="press-effect text-left">
+                  <div className="relative overflow-hidden rounded-2xl bg-white shadow-md ring-1 ring-neutral-200/70 transition hover:-translate-y-0.5 hover:shadow-xl">
+                    <TemplateThumb id={t.id} w={t.w} h={t.h} />
+                    {t.premium && (
+                      <span className="absolute right-1.5 top-1.5 rounded-md bg-amber-400 px-1.5 py-0.5 text-[8px] font-black text-amber-900 shadow">PRO</span>
+                    )}
+                  </div>
+                  <p className="mt-1.5 truncate text-[11px] font-black text-neutral-800">{t.name}</p>
+                  <p className="text-[9px] font-bold text-neutral-400">{t.w}×{t.h}{t.premium ? " • Premium" : ""}</p>
                 </button>
               ))}
             </div>
@@ -280,6 +326,33 @@ function IconBtn({ children, onClick, title, danger, className }: { children: Re
     <button onClick={onClick} title={title} className={cn("press-effect rounded-lg p-1.5 hover:bg-black/5", danger ? "text-red-500" : "text-neutral-500", className)}>
       {children}
     </button>
+  );
+}
+
+/** Pratinjau template dirender dari desain JSON (gaya galeri Canva). */
+function TemplateThumb({ id, w, h }: { id: string; w: number; h: number }) {
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    let alive = true;
+    const t = TEMPLATES.find((x) => x.id === id);
+    if (t) {
+      void renderThumbnail(`tpl:${id}`, t.build(), 320).then((u) => {
+        if (alive) setUrl(u);
+      });
+    }
+    return () => {
+      alive = false;
+    };
+  }, [id]);
+  return (
+    <div className="flex w-full items-center justify-center bg-neutral-100" style={{ aspectRatio: `${w}/${h}`, maxHeight: 210 }}>
+      {url ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={url} alt="" className="h-full w-full object-contain" loading="lazy" />
+      ) : (
+        <Loader2 className="h-4 w-4 animate-spin text-neutral-300" />
+      )}
+    </div>
   );
 }
 
