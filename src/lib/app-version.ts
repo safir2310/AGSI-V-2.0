@@ -31,8 +31,12 @@
  *  struk & laporan yang pernah disimpan bisa dibuka, dibagikan, dihapus
  *  LAGI dari dalam aplikasi (bridge fileList/openSavedFile/shareSavedFile/
  *  deleteSavedFile). Laporan kini PDF A4 ASLI (laporan-pdf.ts) + cetak via
- *  FILE PDF (dialog sistem) + feedback jelas saat dialog cetak gagal. */
-export const LATEST_APP_VERSION = "1.3.48";
+ *  FILE PDF (dialog sistem) + feedback jelas saat dialog cetak gagal.
+ *  1.3.49 — MASUK GOOGLE OTOMATIS KEMBALI KE APLIKASI: setelah disetujui di
+ *  Chrome, WebView menunggu lewat /auth/google/menunggu (polling serah-
+ *  terima sesi) dan aplikasi langsung masuk sendiri — tanpa ketukan di
+ *  Chrome. Sekaligus perbaikan redirect_uri (selalu domain terdaftar). */
+export const LATEST_APP_VERSION = "1.3.49";
 
 /** Lokasi APK di situs — diunduh lewat DownloadManager aplikasi (v1.1.0+) */
 export const APK_URL = "/agsi-app.apk";

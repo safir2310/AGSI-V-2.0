@@ -1941,6 +1941,23 @@ class MainActivity : AppCompatActivity() {
             // (iframe checkout DOKU dirender in-app oleh QrisPaySheet)
             if (!request.isForMainFrame) return false
             val host = url.host
+            // v1.3.49 — GOOGLE SIGN-IN OTOMATIS KEMBALI KE APLIKASI: URL
+            // persetujuan Google (accounts.google.com, membawa `state` sekali
+            // pakai dari /api/auth/google/start) tetap diluncurkan ke Chrome
+            // sesuai kebijakan OAuth Google, LALU WebView pindah ke halaman
+            // "/auth/google/menunggu" yang polling serah-terima sesi di
+            // server — begitu pengguna menyetujui di Chrome, aplikasi
+            // langsung masuk sendiri, tanpa satu pun ketukan di Chrome.
+            if (host == "accounts.google.com" && url.getQueryParameter("state") != null) {
+                val dibuka = launchExternal(url)
+                if (dibuka) {
+                    val st = url.getQueryParameter("state") ?: ""
+                    view?.loadUrl(
+                        SiteConfig.BASE_URL + "/auth/google/menunggu?state=" + Uri.encode(st)
+                    )
+                }
+                return dibuka
+            }
             return if (SiteConfig.isAllowedHost(host) || SiteConfig.isPaymentHost(host)) {
                 false // dimuat di WebView
             } else {

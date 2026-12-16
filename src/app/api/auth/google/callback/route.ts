@@ -127,6 +127,26 @@ export async function GET(req: NextRequest) {
     // Secure/SameSite otomatis, baris Session di DB) =====
     await createSession(user.id);
 
+    // ===== SERAH-TERIMA UNTUK APLIKASI ANDROID (v1.3.49) =====
+    // Sesi tadi hidup di Chrome (callback di domain kanonik) — WebView
+    // aplikasi tidak memegang cookie itu. Baris GoogleHandoff (token sekali
+    // pakai, kunci = state yang hanya diketahui aplikasi) membuat WebView
+    // bisa MENUNGGU lewat /api/auth/google/poll lalu menukar token via
+    // /api/auth/google/tukar menjadi sesinya sendiri — aplikasi masuk
+    // OTOMATIS begitu pengguna menyetujui di Chrome, tanpa ketukan di sana.
+    // Gagal dibuat → alur manual via halaman selesai tetap berjalan.
+    await db.googleHandoff
+      .create({
+        data: {
+          state,
+          token: randomBytes(32).toString("hex"),
+          userId: user.id,
+          isNew,
+          expiresAt: new Date(Date.now() + 10 * 60 * 1000),
+        },
+      })
+      .catch(() => undefined);
+
     const res = NextResponse.redirect(new URL("/auth/google/selesai", origin));
     // Penanda "akun baru" utk halaman jembatan (bukan rahasia) — dibaca &
     // dihapus oleh /api/auth/google/exchange.

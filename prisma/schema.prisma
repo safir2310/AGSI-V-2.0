@@ -558,3 +558,22 @@ model QrisSandboxTrx {
 
   @@index([expiresAt])
 }
+
+// Serah-terima sesi Google Sign-In untuk APLIKASI ANDROID (v1.3.49).
+// Sesi dibuat di Chrome (callback di domain kanonik) — WebView aplikasi tidak
+// memegang cookie itu. Baris ini menjembatani: dibuat oleh callback, dilihat
+// oleh /api/auth/google/poll (kunci `state`), ditukar SEKALI PAKAI menjadi
+// sesi baru oleh /api/auth/google/tukar (kunci `token`). "Otologin aplikasi"
+// tanpa satu pun ketukan di Chrome.
+model GoogleHandoff {
+  id        String    @id @default(cuid())
+  state     String    @unique
+  token     String    @unique
+  userId    String
+  isNew     Boolean   @default(false)
+  createdAt DateTime  @default(now())
+  expiresAt DateTime
+  usedAt    DateTime?
+
+  @@index([userId])
+}
