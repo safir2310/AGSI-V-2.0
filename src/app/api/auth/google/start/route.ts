@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
-import { buildGoogleAuthUrl, createOAuthState, googleOAuthConfig } from "@/lib/google-auth";
+import { buildGoogleAuthUrl, canonicalOAuthOrigin, createOAuthState, googleOAuthConfig } from "@/lib/google-auth";
 
 export const dynamic = "force-dynamic";
 
@@ -45,8 +45,12 @@ export async function GET(req: NextRequest) {
   }
 
   const { state, nonce } = await createOAuthState();
+  // redirect_uri SELALU origin kanonik terdaftar di Google Cloud — host
+  // tempat tombol diklik (domain APK, alias, URL preview berakhiran acak)
+  // tidak boleh ikut jadi redirect_uri, kalau tidak Google menjawab
+  // 400 redirect_uri_mismatch.
   const googleUrl = buildGoogleAuthUrl(
-    `${origin}/api/auth/google/callback`,
+    `${canonicalOAuthOrigin()}/api/auth/google/callback`,
     state,
     nonce,
     cfg.clientId,
