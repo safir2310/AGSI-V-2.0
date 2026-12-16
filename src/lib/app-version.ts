@@ -35,8 +35,12 @@
  *  1.3.49 — MASUK GOOGLE OTOMATIS KEMBALI KE APLIKASI: setelah disetujui di
  *  Chrome, WebView menunggu lewat /auth/google/menunggu (polling serah-
  *  terima sesi) dan aplikasi langsung masuk sendiri — tanpa ketukan di
- *  Chrome. Sekaligus perbaikan redirect_uri (selalu domain terdaftar). */
-export const LATEST_APP_VERSION = "1.3.49";
+ *  Chrome. Sekaligus perbaikan redirect_uri (selalu domain terdaftar).
+ *  1.3.50 — SETUJU DI CHROME → LANGSUNG PULANG KE APLIKASI: halaman selesai
+ *  menembak deep link agsi://google-selesai membawa token sesi (dipasang
+ *  sebagai cookie + token Bearer di WebView); Chrome tak lagi menjadi tempat
+ *  sesi berjalan. */
+export const LATEST_APP_VERSION = "1.3.50";
 
 /** Lokasi APK di situs — diunduh lewat DownloadManager aplikasi (v1.1.0+) */
 export const APK_URL = "/agsi-app.apk";

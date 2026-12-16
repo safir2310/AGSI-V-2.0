@@ -44,7 +44,9 @@ export async function GET(req: NextRequest) {
     return NextResponse.redirect(new URL("/auth/google/selesai", origin));
   }
 
-  const { state, nonce } = await createOAuthState();
+  const { state, nonce } = await createOAuthState(
+    (req.headers.get("user-agent") ?? "").includes("AGSIAndroidApp") ? "a" : "w",
+  );
   // redirect_uri SELALU origin kanonik terdaftar di Google Cloud — host
   // tempat tombol diklik (domain APK, alias, URL preview berakhiran acak)
   // tidak boleh ikut jadi redirect_uri, kalau tidak Google menjawab
@@ -67,7 +69,7 @@ export async function GET(req: NextRequest) {
 </head><body><main>
 <h1>Melanjutkan ke Google…</h1>
 <p>Halaman persetujuan Google dibuka di <b>browser (Chrome)</b> sesuai kebijakan keamanan Google.</p>
-<p>Setelah memilih akun, kamu otomatis kembali ke AGSI di browser tersebut.</p>
+<p>Setelah memilih akun, kamu otomatis DIBAWA BALIK ke aplikasi AGSI.</p>
 <p><a href="${googleUrl.replace(/&/g, "&amp;")}">Tidak terjadi apa-apa? Ketuk di sini</a></p>
 </main></body></html>`;
     return new NextResponse(html, {

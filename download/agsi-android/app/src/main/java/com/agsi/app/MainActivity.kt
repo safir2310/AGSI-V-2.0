@@ -300,6 +300,12 @@ class MainActivity : AppCompatActivity() {
         // setelah halaman selesai (onPageFinished) → AppShell membuka
         // view/halaman tujuan.
         navPathFromIntent(intent)?.let { pendingNavPath = it }
+        // v1.3.50 — DEEP LINK GOOGLE: agsi://google-selesai?token=… (dari
+        // halaman selesai di Chrome) → cookie sesi utk origin aplikasi
+        // dipasang SEKARANG supaya loadSite() di bawah sudah membawanya;
+        // token Bearer + penanda tujuan disuntikkan setelah halaman siap
+        // (onPageFinished) — pengguna langsung masuk, alur tak berhenti di web.
+        googleSesiFromIntent(intent)?.let { terimaGoogleSesi(it, navigasi = false) }
         loadSite()
         // Ambil & daftarkan token FCM (anonim dulu; terikat akun setelah login
         // lewat jembatan AgsiNative — kontrak src/components/shared/PushBridge.tsx)
@@ -329,9 +335,51 @@ class MainActivity : AppCompatActivity() {
     @Volatile
     private var pendingNavPath: String? = null
 
+    /** v1.3.50 — sesi Google serah-terima dari Chrome (deep link). */
+    private class GoogleSesi(val token: String, val isNew: Boolean)
+
+    @Volatile
+    private var pendingGoogleSesi: GoogleSesi? = null
+
+    /** DEEP LINK GOOGLE (v1.3.50): data URI agsi://google-selesai?token=…
+     *  &isNew=… — token = sesi sekali pakai hasil penukaran di Chrome. */
+    private fun googleSesiFromIntent(intent: Intent?): GoogleSesi? {
+        val data = intent?.data ?: return null
+        if (data.scheme != "agsi" || data.host != "google-selesai") return null
+        val token = data.getQueryParameter("token")?.trim().orEmpty()
+        if (!token.matches(Regex("^[a-f0-9]{64}$"))) return null
+        return GoogleSesi(token, data.getQueryParameter("isNew") == "1")
+    }
+
+    /** Suntikkan sesi Google ke WebView: cookie agsi_session utk origin
+     *  aplikasi (CookieManager — terpakai langsung oleh request berikutnya)
+     *  + token Bearer di localStorage + penanda tujuan (profil utk pelanggan
+     *  baru) setelah halaman selesai — pola setAuthToken di web.
+     *  navigasi=true berarti aplikasi sudah berjalan → muat ulang Beranda
+     *  agar sesi terpakai segera; false = loadSite() panggilan pemanggil. */
+    private fun terimaGoogleSesi(sesi: GoogleSesi, navigasi: Boolean) {
+        try {
+            CookieManager.getInstance().setCookie(
+                SiteConfig.BASE_URL,
+                "agsi_session=${sesi.token}; Path=/; Secure; HttpOnly",
+            )
+        } catch (e: Exception) {
+            Log.w(TAG, "Pasang cookie Google gagal", e)
+        }
+        pendingGoogleSesi = sesi
+        if (navigasi) mainHandler.post { loadSite() }
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        // v1.3.50 — DEEP LINK GOOGLE utama: aplikasi sudah berjalan (Chrome
+        // memanggil kembali lewat agsi://google-selesai) → pasang cookie +
+        // muat ulang Beranda; token disuntikkan di onPageFinished.
+        googleSesiFromIntent(intent)?.let {
+            terimaGoogleSesi(it, navigasi = true)
+            return
+        }
         val path = navPathFromIntent(intent) ?: return
         if (path.startsWith("http")) {
             // URL penuh (bukan path SPA) → muat langsung
@@ -1988,6 +2036,17 @@ class MainActivity : AppCompatActivity() {
                     "window.dispatchEvent(new CustomEvent('agsi-nav',{detail:\"$safe\"}))"
                 view?.evaluateJavascript(script, null)
                 mainHandler.postDelayed({ view?.evaluateJavascript(script, null) }, 900)
+            }
+            // v1.3.50 — SESI GOOGLE dari deep link: token Bearer + penanda
+            // tujuan (profil utk pelanggan baru / beranda) disuntikkan begitu
+            // halaman siap — AppShell membaca "agsi:google-redirect" dan
+            // mengantar ke tujuan (pola halaman selesai & menunggu di web).
+            pendingGoogleSesi?.let { sesi ->
+                pendingGoogleSesi = null
+                val tujuan = if (sesi.isNew) "profil" else "beranda"
+                val js = "try{localStorage.setItem('agsi_token','${sesi.token}');" +
+                    "sessionStorage.setItem('agsi:google-redirect','$tujuan')}catch(e){}"
+                view?.evaluateJavascript(js, null)
             }
         }
 

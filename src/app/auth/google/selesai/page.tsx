@@ -52,11 +52,18 @@ const ALASAN: Record<string, { title: string; message: string }> = {
 export default function GoogleSelesaiPage() {
   const [state, setState] = useState<"proses" | "sukses" | "gagal">("proses");
   const [gagal, setGagal] = useState({ title: "", message: "" });
+  // v1.3.50 — mode "antar balik ke aplikasi": alur yang mulai dari aplikasi
+  // (?dari=aplikasi) otomatis menembak deep link agsi:// membawa token sesi.
+  const [dariAplikasi, setDariAplikasi] = useState(false);
+  const [intentUrl, setIntentUrl] = useState("");
+  const [perluTombol, setPerluTombol] = useState(false);
 
   useEffect(() => {
     let batal = false;
     (async () => {
       const qp = new URLSearchParams(window.location.search);
+      const dari = qp.get("dari") === "aplikasi";
+      setDariAplikasi(dari);
       if (qp.get("status") === "gagal") {
         const a = ALASAN[qp.get("alasan") ?? ""] ?? {
           title: "Masuk Google Gagal",
@@ -92,6 +99,31 @@ export default function GoogleSelesaiPage() {
           /* sessionStorage penuh/tak tersedia — alih normal tetap jalan */
         }
         setState("sukses");
+        // v1.3.50 — alur dari APLIKASI: jangan berhenti berjalan di web.
+        // Tukar token sudah selesai → tembak deep link agsi://google-selesai
+        // (package eksplisit: hanya AGSI yang menerima, membawa token sesi
+        // utk disuntikkan ke WebView). Chrome kadang memblokir peluncuran
+        // otomatis tanpa ketukan — bila halaman masih tampil setelah ±3 dtk,
+        // tombol manual muncul sebagai jalan keluar.
+        if (dari) {
+          const url =
+            "intent://google-selesai#Intent;scheme=agsi;package=com.agsi.pos" +
+            ";S.token=" +
+            encodeURIComponent(data.token) +
+            ";S.isNew=" +
+            (data.isNew ? "1" : "0") +
+            ";S.browser_fallback_url=" +
+            encodeURIComponent(window.location.origin + "/") +
+            ";end";
+          setIntentUrl(url);
+          setTimeout(() => {
+            if (!batal) window.location.replace(url);
+          }, 600);
+          setTimeout(() => {
+            if (!batal && document.visibilityState === "visible") setPerluTombol(true);
+          }, 3200);
+          return;
+        }
         setTimeout(() => {
           if (!batal) window.location.replace("/");
         }, 1400);
@@ -129,7 +161,28 @@ export default function GoogleSelesaiPage() {
         {state === "sukses" && (
           <>
             <p className="text-sm font-black text-neutral-900">Masuk Google Berhasil ✓</p>
-            <p className="mt-1 text-xs text-neutral-500">Mengantar kamu ke AGSI…</p>
+            <p className="mt-1 text-xs text-neutral-500">
+              {dariAplikasi
+                ? "Mengembalikan kamu ke aplikasi AGSI…"
+                : "Mengantar kamu ke AGSI…"}
+            </p>
+            {dariAplikasi && perluTombol && intentUrl && (
+              <a
+                href={intentUrl}
+                className="press-effect mt-4 flex h-10 w-full items-center justify-center rounded-xl bg-orange-600 text-sm font-bold text-white transition hover:bg-orange-700"
+              >
+                Buka Aplikasi AGSI
+              </a>
+            )}
+            {dariAplikasi && perluTombol && (
+              <button
+                type="button"
+                onClick={() => window.location.replace("/")}
+                className="press-effect mt-2 h-10 w-full rounded-xl border border-neutral-200 bg-white text-sm font-bold text-neutral-600 transition hover:bg-neutral-50"
+              >
+                Lanjut di browser ini
+              </button>
+            )}
           </>
         )}
 

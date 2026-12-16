@@ -39,9 +39,12 @@ function randomOauthToken(bytes = 24): string {
   return randomBytes(bytes).toString("hex");
 }
 
-/** Simpan pasangan state+nonce sekali pakai. */
-export async function createOAuthState() {
-  const state = randomOauthToken();
+/** Simpan pasangan state+nonce sekali pakai.
+ *  `asal` = awalan state ("a" = alur dimulai di aplikasi Android, "w" = web)
+ *  — dibaca callback utk mengantar balik pengguna aplikasi via deep link
+ *  (v1.3.50; tanpa kolom DB baru). */
+export async function createOAuthState(asal = "") {
+  const state = asal + randomOauthToken();
   const nonce = randomOauthToken();
   await db.googleAuthState.create({
     data: { state, nonce, expiresAt: new Date(Date.now() + OAUTH_STATE_TTL_MS) },

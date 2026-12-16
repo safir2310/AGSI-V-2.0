@@ -147,7 +147,17 @@ export async function GET(req: NextRequest) {
       })
       .catch(() => undefined);
 
-    const res = NextResponse.redirect(new URL("/auth/google/selesai", origin));
+    // v1.3.50 — alur yang MULAI dari aplikasi (state berawalan "a" dari
+    // /start) diarahkan ke halaman selesai mode "antar balik ke aplikasi":
+    // halaman itu menukar token lalu menembak deep link agsi:// yang membuka
+    // aplikasi OTOMATIS — sesi tidak berhenti berjalan di web.
+    const dariAplikasi = state.startsWith("a");
+    const res = NextResponse.redirect(
+      new URL(
+        dariAplikasi ? "/auth/google/selesai?dari=aplikasi" : "/auth/google/selesai",
+        origin,
+      ),
+    );
     // Penanda "akun baru" utk halaman jembatan (bukan rahasia) — dibaca &
     // dihapus oleh /api/auth/google/exchange.
     const jar = await cookies();

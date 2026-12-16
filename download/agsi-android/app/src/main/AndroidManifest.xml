@@ -88,6 +88,19 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- v1.3.50 — DEEP LINK GOOGLE: halaman selesai di Chrome menembak
+                 agsi://google-selesai (intent:// dengan package eksplisit
+                 com.agsi.pos) membawa token sesi — aplikasi terbuka OTOMATIS
+                 setelah persetujuan Google dan sesi disuntikkan ke WebView;
+                 alur masuk Google tidak berhenti berjalan di web. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:scheme="agsi"
+                    android:host="google-selesai" />
+            </intent-filter>
         </activity>
 
         <!-- FCM: pesanan baru, status masakan, pembayaran, chat CS -->
