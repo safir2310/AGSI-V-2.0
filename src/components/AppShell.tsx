@@ -8,6 +8,7 @@ import { SplashScreen } from "@/components/shared/SplashScreen";
 import { AppUpdateBanner } from "@/components/shared/AppUpdateBanner";
 import { CenterNotice } from "@/components/shared/CenterNotice";
 import { ConsentPopup } from "@/components/shared/ConsentPopup";
+import { PhoneUpdatePopup } from "@/components/shared/PhoneUpdatePopup";
 import { MemberCardSheet } from "@/components/shared/MemberCardSheet";
 import { ChatSheet } from "@/components/shared/ChatSheet";
 import { AdminNewOrderWatcher, ChatNotifWatcher, CustomerNotifWatcher } from "@/components/shared/NotifWatchers";
@@ -56,6 +57,9 @@ export function AppShell() {
   // tinggal terpasang tak terlihat di WebView.
   const [splashMounted, setSplashMounted] = useState(true);
   const [memberOpen, setMemberOpen] = useState(false);
+  // v1.3.51 — popup wajib nomor HP: "welcome" = sambutan pasca kebijakan
+  // disetujui; "checkout" = dibuka gerbang transaksi di PosView.
+  const [phonePopup, setPhonePopup] = useState<"welcome" | "checkout" | null>(null);
   // v1.3.38 (permintaan pemilik): LONCENG notifikasi & gelembung melayang
   // DIHAPUS dari semua halaman (sebelumnya sudah tanpa lonceng utk admin).
   // Kabar tetap berjalan lewat heads-up, banner & toast; pusat notifikasi
@@ -265,6 +269,19 @@ export function AppShell() {
     setUser(u);
   }, []);
 
+  // v1.3.51 (permintaan pemilik) — POPUP WAJIB NOMOR HP: setelah login Google
+  // berhasil DAN kebijakan disetujui, akun tanpa nomor HP disambut popup
+  // pelengkapan. Efek tunggal menangkap KEDUA jalur: sesuai boot (user termuat,
+  // kebijakan sudah valid, nomor kosong) maupun tepat setelah ConsentPopup
+  // diterima (user berubah → kebijakan jadi valid). Muncul lagi tiap kali
+  // aplikasi dibuka selama nomor masih kosong; transaksi tetap terkunci
+  // (gerbang di PosView) sampai nomor tersimpan.
+  useEffect(() => {
+    if (!user || user.phone) return;
+    if (!hasValidConsent(user) || !hasValidTerms(user)) return; // popup kebijakan dulu
+    setPhonePopup((p) => p ?? "welcome");
+  }, [user]);
+
   // Peran kasir selalu di POS; kurir selalu di beranda kurir (tanpa nav —
   // tampilan penuh seperti POS); role lain bebas berpindah.
   const effectiveView: AppView = !user
@@ -293,7 +310,15 @@ export function AppShell() {
     if (!user) return <AuthView onSuccess={handleLoginSuccess} />;
     switch (effectiveView) {
       case "pos":
-        return <PosView user={user} go={go} onLogout={handleLogout} />;
+        return (
+          <PosView
+            user={user}
+            go={go}
+            onLogout={handleLogout}
+            phoneMissing={!user.phone}
+            onRequestPhone={() => setPhonePopup("checkout")}
+          />
+        );
       // Kurir — beranda tugas antaran (alamat akurat + pin GPS pelanggan)
       case "kurir":
         return <CourierHomeView user={user} go={go} onLogout={handleLogout} />;
@@ -483,6 +508,19 @@ export function AppShell() {
           bisa ditutup sebelum memilih Setuju (lanjut) atau Tolak (keluar). */}
       {user && (!hasValidConsent(user) || !hasValidTerms(user)) && (
         <ConsentPopup user={user} onAccepted={handleUserUpdate} onDeclined={handleConsentDeclined} />
+      )}
+
+      {/* ===== POPUP WAJIB NOMOR HP (v1.3.51) =====
+          Setelah kebijakan disetujui, akun tanpa nomor HP disambut popup
+          pelengkapan (alasan "welcome"); PosView yang menemui transaksi
+          terkunci membukanya kembali dengan peringatan (alasan "checkout"). */}
+      {phonePopup && user && !user.phone && (
+        <PhoneUpdatePopup
+          user={user}
+          alasan={phonePopup}
+          onSaved={handleUserUpdate}
+          onClose={() => setPhonePopup(null)}
+        />
       )}
 
       {/* ===== KARTU MEMBER LENGKAP (barcode, poin, tukar voucher) ===== */}

@@ -36,7 +36,21 @@ import { cn } from "@/lib/utils";
 
 type PosItem = { product: Product; qty: number };
 
-export function PosView({ user, go, onLogout }: { user: AppUser; go: (v: AppView) => void; onLogout: () => void }) {
+export function PosView({
+  user,
+  go,
+  onLogout,
+  phoneMissing,
+  onRequestPhone,
+}: {
+  user: AppUser;
+  go: (v: AppView) => void;
+  onLogout: () => void;
+  /** v1.3.51 — akun tanpa nomor HP: transaksi terkunci sampai nomor tersimpan */
+  phoneMissing: boolean;
+  /** buka popup pelengkapan nomor HP di AppShell (alasan "checkout") */
+  onRequestPhone: () => void;
+}) {
   const prefersReduced = useReducedMotion();
   const showNotice = useNoticeStore((s) => s.show);
   const { products, load } = useProductsStore();
@@ -281,6 +295,13 @@ export function PosView({ user, go, onLogout }: { user: AppUser; go: (v: AppView
   const submit = async () => {
     if (items.length === 0) return;
     setSubmitting(true);
+    // v1.3.51 (permintaan pemilik) — GERBANG NOMOR HP: transaksi butuh nomor
+    // HP akun (konfirmasi & kurir menghubungi). Tanpa nomor → buka popup
+    // pelengkapan, pesanan tidak dibuat.
+    if (phoneMissing) {
+      onRequestPhone();
+      return;
+    }
     try {
       const res = await apiFetch("/api/orders", {
         method: "POST",
