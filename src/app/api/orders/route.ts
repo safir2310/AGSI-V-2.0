@@ -228,9 +228,12 @@ export async function POST(req: NextRequest) {
     const voucherCode = !isPos && user ? normalizeVoucherCode(body.voucherCode) : "";
     const hasVoucher = !!voucherCode;
 
-    // Validasi dulu di luar transaksi agar pesan errornya jelas & cepat
+    // Validasi dulu di luar transaksi agar pesan errornya jelas & cepat.
+    // Item keranjang ikut dikirim: voucher KHUSUS ITEM butuh daftar ini untuk
+    // menghitung subtotal item yang memenuhi (harga sudah di-resolve dari DB).
+    const cartItems = resolved.map((r) => ({ productId: r.productId, qty: r.qty }));
     if (hasVoucher) {
-      const pre = await checkVoucherForUser(voucherCode, user!.id, subtotal);
+      const pre = await checkVoucherForUser(voucherCode, user!.id, subtotal, cartItems);
       if (!pre.ok) {
         return NextResponse.json({ error: pre.error }, { status: 400 });
       }
@@ -242,7 +245,7 @@ export async function POST(req: NextRequest) {
       if (hasVoucher) {
         // Validasi ulang DI DALAM transaksi: dua pesanan bersamaan tidak boleh
         // melewati kuota / aturan sekali pakai.
-        const check = await checkVoucherForUser(voucherCode, user!.id, subtotal, tx);
+        const check = await checkVoucherForUser(voucherCode, user!.id, subtotal, cartItems, tx);
         if (!check.ok) {
           throw new Error(check.error);
         }

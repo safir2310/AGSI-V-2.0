@@ -423,10 +423,13 @@ export async function updateStoreSettings(
   }
   await ensureStoreRowForWrite();
   const row = await db.storeSetting.update({ where: { id: "main" }, data });
+  const toggles = payTogglesOf(row.payChannels ?? {});
   return {
     deliveryEnabled: row.deliveryEnabled,
     qrisEnabled: row.qrisEnabled,
     ewalletEnabled: row.ewalletEnabled,
+    payVaEnabled: toggles.va,
+    payCardEnabled: toggles.card,
   };
 }
 

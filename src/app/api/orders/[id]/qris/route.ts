@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { getCurrentUser, isAdminRole } from "@/lib/auth";
 import { buildQrisPayload, QRIS_MERCHANT_ID, QRIS_MERCHANT_NAME } from "@/lib/qris";
@@ -221,7 +222,7 @@ export async function GET(_req: NextRequest, { params }: Params) {
         qrisWebUrl: trx.webUrl ?? null,
         // Layar kembali ke QR default → kanal pilihan lama tidak berlaku lagi
         payChannel: null,
-        payMeta: null,
+        payMeta: Prisma.JsonNull,
       },
     });
     const trxProvider =

@@ -1,13 +1,33 @@
 import { NextRequest, NextResponse } from "next/server";
+import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { getCurrentUser, isAdminRole } from "@/lib/auth";
 import {
   isValidVoucherCode,
   isVoucherExpired,
   normalizeVoucherCode,
+  parseAdminProductIds,
   serializeVoucher,
   serializeVoucherAdmin,
 } from "@/lib/voucher";
+import type { VoucherInfo } from "@/lib/types";
+
+/** Lengkapi daftar voucher dengan nama produk khusus (satu query produk saja). */
+async function withProductNames<T extends VoucherInfo>(list: T[]): Promise<T[]> {
+  const idsNeeded = new Set<string>();
+  for (const v of list) for (const id of v.productIds ?? []) idsNeeded.add(id);
+  if (!idsNeeded.size) return list;
+  const rows = await db.product.findMany({
+    where: { id: { in: [...idsNeeded] } },
+    select: { id: true, name: true },
+  });
+  const nameMap = new Map(rows.map((r) => [r.id, r.name]));
+  return list.map((v) =>
+    v.productIds?.length
+      ? { ...v, productNames: v.productIds.map((id) => nameMap.get(id)).filter((x): x is string => !!x) }
+      : v
+  );
+}
 
 /**
  * GET /api/vouchers
@@ -25,7 +45,9 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: "Tidak diizinkan." }, { status: 403 });
     }
     const vouchers = await db.voucher.findMany({ orderBy: { createdAt: "desc" } });
-    return NextResponse.json({ vouchers: vouchers.map((v) => serializeVoucherAdmin(v)) });
+    return NextResponse.json({
+      vouchers: await withProductNames(vouchers.map((v) => serializeVoucherAdmin(v))),
+    });
   }
 
   // Daftar untuk halaman pelanggan: voucher promo publik (ownerId null) +
@@ -48,7 +70,7 @@ export async function GET(req: NextRequest) {
     usedIds = new Set(redemptions.map((r) => r.voucherId));
   }
   return NextResponse.json({
-    vouchers: usable.map((v) => serializeVoucher(v, usedIds.has(v.id))),
+    vouchers: await withProductNames(usable.map((v) => serializeVoucher(v, usedIds.has(v.id)))),
   });
 }
 
@@ -114,6 +136,12 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: `Kode ${parsed.code} sudah dipakai voucher lain.` }, { status: 400 });
     }
 
+    // Cakupan item khusus (opsional): null = semua produk
+    const ids = await parseAdminProductIds(body.productIds);
+    if (!ids.ok) {
+      return NextResponse.json({ error: ids.error }, { status: 400 });
+    }
+
     const voucher = await db.voucher.create({
       data: {
         code: parsed.code,
@@ -123,6 +151,7 @@ export async function POST(req: NextRequest) {
         value: parsed.value,
         minPurchase: parsed.minPurchase,
         maxDiscount: parsed.maxDiscount,
+        productIds: ids.ids ? (ids.ids as unknown as Prisma.InputJsonValue) : Prisma.JsonNull,
         quota: parsed.quota,
         isActive: parsed.isActive,
         expiresAt: parsed.expiresAt,

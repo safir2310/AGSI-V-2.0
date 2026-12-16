@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
+import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { getCurrentUser, isAdminRole } from "@/lib/auth";
-import { isValidVoucherCode, normalizeVoucherCode, serializeVoucherAdmin } from "@/lib/voucher";
+import { isValidVoucherCode, normalizeVoucherCode, parseAdminProductIds, serializeVoucherAdmin } from "@/lib/voucher";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -80,6 +81,12 @@ export async function PUT(req: NextRequest, { params }: Params) {
       }
     }
 
+    // Cakupan item khusus (opsional): null = semua produk
+    const ids = await parseAdminProductIds(body.productIds);
+    if (!ids.ok) {
+      return NextResponse.json({ error: ids.error }, { status: 400 });
+    }
+
     const updated = await db.voucher.update({
       where: { id },
       data: {
@@ -90,6 +97,7 @@ export async function PUT(req: NextRequest, { params }: Params) {
         value,
         minPurchase,
         maxDiscount,
+        productIds: ids.ids ? (ids.ids as unknown as Prisma.InputJsonValue) : Prisma.JsonNull,
         quota,
         isActive,
         expiresAt,

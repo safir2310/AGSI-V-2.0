@@ -170,7 +170,19 @@ export type VoucherInfo = {
   usedByMe: boolean;
   /** true = voucher PRIBADI hasil tukar poin (hanya milik akun ini) */
   ownerOnly?: boolean;
+  /** Voucher khusus item: id produk yang memicu voucher (null/kosong = semua produk) */
+  productIds?: string[] | null;
+  /** Nama produk khusus (diisi server) untuk ditampilkan di kartu voucher */
+  productNames?: string[];
 };
+
+/** Label singkat cakupan item voucher, cth: "Khusus: Ayam Geprek +2 lainnya" */
+export function formatVoucherScope(v: Pick<VoucherInfo, "productNames">): string | null {
+  const names = v.productNames ?? [];
+  if (!names.length) return null;
+  if (names.length <= 2) return `Khusus: ${names.join(" & ")}`;
+  return `Khusus: ${names[0]} & ${names[1]} +${names.length - 2} lainnya`;
+}
 
 /** Voucher versi admin (lebih lengkap) */
 export type VoucherAdminInfo = VoucherInfo & {

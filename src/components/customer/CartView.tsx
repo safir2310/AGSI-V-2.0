@@ -32,6 +32,7 @@ import { refreshOrders, refreshVouchers, useProductsStore, useSettingsStore, use
 import {
   computeVoucherDiscount,
   formatIDR,
+  formatVoucherScope,
   formatVoucherValue,
   type AppUser,
   type VoucherInfo,
@@ -228,11 +229,22 @@ export function CartView({ user, go }: { user: AppUser; go: (v: AppView) => void
     }
   };
 
+  /** Subtotal dasar voucher: bila voucher KHUSUS ITEM, hanya subtotal item yang
+   * termasuk cakupan voucher yang dihitung (item lain tidak mendapat potongan). */
+  const voucherBase = useMemo(() => {
+    if (!appliedVoucher) return 0;
+    const ids = appliedVoucher.productIds;
+    if (!ids?.length) return subtotal;
+    return cart.items
+      .filter((i) => ids.includes(i.productId))
+      .reduce((sum, i) => sum + i.price * i.qty, 0);
+  }, [appliedVoucher, cart.items, subtotal]);
+
   /** Potongan dihitung ulang otomatis mengikuti isi keranjang */
   const voucherDiscount = useMemo(() => {
     if (!appliedVoucher) return 0;
-    return computeVoucherDiscount(appliedVoucher, subtotal);
-  }, [appliedVoucher, subtotal]);
+    return Math.min(computeVoucherDiscount(appliedVoucher, voucherBase), voucherBase);
+  }, [appliedVoucher, voucherBase]);
 
   const total = Math.max(0, subtotal - voucherDiscount + deliveryFee);
 
@@ -241,16 +253,19 @@ export function CartView({ user, go }: { user: AppUser; go: (v: AppView) => void
     void loadVouchers();
   }, [loadVouchers]);
 
-  // Lepas voucher bila belanja turun di bawah minimum
+  // Lepas voucher bila belanja turun di bawah minimum — untuk voucher khusus
+  // item, minimum diukur dari subtotal item khususnya saja
   useEffect(() => {
-    if (appliedVoucher && subtotal < appliedVoucher.minPurchase) {
+    if (appliedVoucher && voucherBase < appliedVoucher.minPurchase) {
       setVoucherError(
-        `Voucher ${appliedVoucher.code} dilepas — belanja minimum ${formatIDR(appliedVoucher.minPurchase)}.`
+        `Voucher ${appliedVoucher.code} dilepas — belanja minimum ${formatIDR(appliedVoucher.minPurchase)}${
+          appliedVoucher.productIds?.length ? " dari item khusus voucher" : ""
+        }.`
       );
       setAppliedVoucher(null);
       setVoucherInput("");
     }
-  }, [subtotal, appliedVoucher]);
+  }, [voucherBase, appliedVoucher]);
 
   // Keranjang kosong → bersihkan voucher juga
   useEffect(() => {
@@ -273,7 +288,11 @@ export function CartView({ user, go }: { user: AppUser; go: (v: AppView) => void
       const res = await apiFetch("/api/vouchers/apply", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ code, subtotal }),
+        body: JSON.stringify({
+          code,
+          subtotal,
+          items: cart.items.map((i) => ({ productId: i.productId, qty: i.qty })),
+        }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -290,7 +309,7 @@ export function CartView({ user, go }: { user: AppUser; go: (v: AppView) => void
         title: "Voucher Terpasang! 🎟️",
         message: `${voucher.code} (${voucher.title}) berhasil ditukar — potongan ${formatIDR(
           data.discount
-        )} otomatis diterapkan ke total.`,
+        )}${voucher.productIds?.length ? " untuk item khusus voucher" : ""} otomatis diterapkan ke total.`,
       });
     } catch {
       setVoucherError("Tidak dapat menghubungi server. Coba lagi ya.");
@@ -315,14 +334,23 @@ export function CartView({ user, go }: { user: AppUser; go: (v: AppView) => void
     setVoucherError(null);
   };
 
-  /** Voucher yang masih bisa dipakai akun ini untuk subtotal sekarang */
+  /** Voucher yang masih bisa dipakai akun ini untuk keranjang sekarang.
+   * Voucher khusus item hanya muncul bila keranjang memuat itemnya
+   * dan subtotal item tsb memenuhi minimum belanja. */
   const quickPicks = useMemo(
     () =>
       vouchers
-        .filter((v) => !v.usedByMe && v.remaining > 0 && subtotal >= v.minPurchase)
-        .filter((v) => v.code !== appliedVoucher?.code)
+        .filter((v) => !v.usedByMe && v.remaining > 0 && v.code !== appliedVoucher?.code)
+        .filter((v) => {
+          const ids = v.productIds;
+          if (!ids?.length) return subtotal >= v.minPurchase;
+          const base = cart.items
+            .filter((i) => ids.includes(i.productId))
+            .reduce((s, i) => s + i.price * i.qty, 0);
+          return base > 0 && base >= v.minPurchase;
+        })
         .slice(0, 3),
-    [vouchers, subtotal, appliedVoucher]
+    [vouchers, subtotal, appliedVoucher, cart.items]
   );
 
   /** Validasi → konfirmasi final (pesanan tidak dapat dibatalkan) → kirim */
@@ -967,6 +995,11 @@ export function CartView({ user, go }: { user: AppUser; go: (v: AppView) => void
                   {appliedVoucher.title}
                   {voucherDiscount > 0 ? ` • hemat ${formatIDR(voucherDiscount)}` : ""}
                 </p>
+                {formatVoucherScope(appliedVoucher) && (
+                  <p className="truncate text-[10px] font-bold text-green-800">
+                    🎯 {formatVoucherScope(appliedVoucher)}
+                  </p>
+                )}
               </div>
               <button
                 type="button"
@@ -1029,6 +1062,7 @@ export function CartView({ user, go }: { user: AppUser; go: (v: AppView) => void
                       className="press-effect rounded-full border border-orange-200 bg-orange-50 px-2.5 py-1 text-[10px] font-bold text-orange-700 transition hover:bg-orange-100"
                     >
                       🎟️ {v.code} · {formatVoucherValue(v)}
+                      {v.productIds?.length ? " 🎯" : ""}
                     </button>
                   ))}
                 </div>
@@ -1047,7 +1081,9 @@ export function CartView({ user, go }: { user: AppUser; go: (v: AppView) => void
         )}
         {appliedVoucher && voucherDiscount === 0 && (
           <p className="mt-1 text-[11px] font-semibold text-amber-600">
-            Potongan voucher baru berlaku saat belanja minimal {formatIDR(appliedVoucher.minPurchase)}.
+            Potongan voucher baru berlaku saat{" "}
+            {appliedVoucher.productIds?.length ? "subtotal item khusus" : "belanja"} minimal{" "}
+            {formatIDR(appliedVoucher.minPurchase)}.
           </p>
         )}
 

@@ -363,6 +363,10 @@ model Voucher {
   value       Int // PERCENT: 1-100 (%), FIXED: nominal Rp
   minPurchase Int                 @default(0) // minimal subtotal agar bisa dipakai
   maxDiscount Int? // khusus PERCENT: batas potongan Rp
+  // Voucher khusus item: daftar id Product yang boleh memicu voucher.
+  // null / kosong = berlaku untuk semua produk; terisi = keranjang WAJIB
+  // memuat salah satu item tsb dan potongan dihitung dari subtotal item itu.
+  productIds  Json?
   quota       Int                 @default(1) // total pemakaian yang diizinkan
   usedCount   Int                 @default(0)
   expiresAt   DateTime?

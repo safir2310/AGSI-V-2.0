@@ -17,7 +17,7 @@ import {
 } from "@/lib/hooks";
 import { useCartStore, useNoticeStore } from "@/lib/store";
 import { copyText } from "@/lib/clipboard";
-import { formatIDR, formatVoucherValue, type VoucherInfo } from "@/lib/types";
+import { formatIDR, formatVoucherScope, formatVoucherValue, type VoucherInfo } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 /**
@@ -346,6 +346,11 @@ function MenuHeroBanner() {
                   <p className="max-w-[70%] text-xs font-semibold leading-snug text-white/90 drop-shadow-[0_1px_3px_rgba(0,0,0,0.35)]">
                     {slide.voucher.title}
                   </p>
+                  {formatVoucherScope(slide.voucher) && (
+                    <p className="max-w-[70%] text-[10px] font-black leading-snug text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.4)]">
+                      🎯 {formatVoucherScope(slide.voucher)}
+                    </p>
+                  )}
                   <span className="chip-3d mt-0.5 flex w-fit items-center gap-1.5 rounded-lg bg-white px-2.5 py-1 font-mono text-[11px] font-black tracking-wider text-orange-700">
                     {slide.voucher.code}
                     <span className="font-sans text-[9px] font-bold uppercase text-orange-400">

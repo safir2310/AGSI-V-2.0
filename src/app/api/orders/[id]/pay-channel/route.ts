@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { getCurrentUser, isAdminRole } from "@/lib/auth";
 import { cancelQrisOrderIfExpired, QRIS_PAYMENT_TIMEOUT_MS } from "@/lib/order-expiry";
@@ -181,7 +182,7 @@ export async function POST(req: NextRequest, { params }: Params) {
       where: { id: order.id },
       data: {
         payChannel: spec.key,
-        payMeta: meta,
+        payMeta: meta as Prisma.InputJsonValue,
         qrisTrxId: trx.invoice,
         qrisPayload: payload,
         qrisMode: "GATEWAY",

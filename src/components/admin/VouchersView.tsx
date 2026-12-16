@@ -11,6 +11,7 @@ import {
   Percent,
   Plus,
   RefreshCw,
+  Search,
   Ticket,
   TicketPercent,
   Trash2,
@@ -34,8 +35,11 @@ import { refreshAdminVouchers, useAdminVouchersStore } from "@/lib/hooks";
 import { useNoticeStore } from "@/lib/store";
 import { apiFetch } from "@/lib/api";
 import { copyText } from "@/lib/clipboard";
-import { formatIDR, formatVoucherValue, type VoucherAdminInfo } from "@/lib/types";
+import { formatIDR, formatVoucherScope, formatVoucherValue, type VoucherAdminInfo } from "@/lib/types";
 import { cn } from "@/lib/utils";
+
+/** Produk ringkas untuk pemilih "voucher khusus item" */
+type ProductLite = { id: string; name: string; emoji: string; price: number };
 
 type FormState = {
   code: string;
@@ -48,6 +52,9 @@ type FormState = {
   quota: string;
   expiresAt: string;
   isActive: boolean;
+  /** cakupan: ALL = semua produk, ITEMS = khusus produk terpilih */
+  scope: "ALL" | "ITEMS";
+  productIds: string[];
 };
 
 const EMPTY_FORM: FormState = {
@@ -61,6 +68,8 @@ const EMPTY_FORM: FormState = {
   quota: "1",
   expiresAt: "",
   isActive: true,
+  scope: "ALL",
+  productIds: [],
 };
 
 /** Generator kode acak, cth: AGSI-7K2Q9X */
@@ -102,10 +111,36 @@ export function VouchersView() {
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
+  const [products, setProducts] = useState<ProductLite[]>([]);
+  const [prodQuery, setProdQuery] = useState("");
 
   useEffect(() => {
     load(true);
   }, [load]);
+
+  // Daftar produk untuk pemilih "khusus item" — dimuat sekali saat dialog pertama dibuka
+  useEffect(() => {
+    if (!dialogOpen || products.length > 0) return;
+    void (async () => {
+      try {
+        const res = await apiFetch("/api/products");
+        const d = await res.json();
+        setProducts(
+          (d.products ?? [])
+            .filter((p: ProductLite & { available?: boolean }) => p.available !== false)
+            .map((p: ProductLite) => ({ id: p.id, name: p.name, emoji: p.emoji, price: p.price }))
+        );
+      } catch {
+        /* daftar produk gagal — pemilih tetap tampil dgn pesan kosong */
+      }
+    })();
+  }, [dialogOpen, products.length]);
+
+  const filteredProducts = useMemo(() => {
+    const q = prodQuery.trim().toLowerCase();
+    if (!q) return products;
+    return products.filter((p) => p.name.toLowerCase().includes(q));
+  }, [products, prodQuery]);
 
   const stats = useMemo(() => {
     const active = vouchers.filter((v) => v.isActive && !isExpired(v) && v.usedCount < v.quota).length;
@@ -132,6 +167,8 @@ export function VouchersView() {
       quota: String(v.quota),
       expiresAt: isoToLocalInput(v.expiresAt),
       isActive: v.isActive,
+      scope: v.productIds?.length ? "ITEMS" : "ALL",
+      productIds: v.productIds ?? [],
     });
     setDialogOpen(true);
   };
@@ -151,6 +188,14 @@ export function VouchersView() {
       showNotice({ type: "error", title: "Nilai Tidak Valid", message: "Isi nilai diskon yang benar." });
       return;
     }
+    if (form.scope === "ITEMS" && form.productIds.length === 0) {
+      showNotice({
+        type: "error",
+        title: "Produk Belum Dipilih",
+        message: "Voucher khusus item butuh minimal 1 produk — pilih dulu ya.",
+      });
+      return;
+    }
     setSaving(true);
     try {
       const payload = {
@@ -164,6 +209,7 @@ export function VouchersView() {
         quota: Math.max(1, Number(form.quota) || 1),
         expiresAt: form.expiresAt || null,
         isActive: form.isActive,
+        productIds: form.scope === "ITEMS" ? form.productIds : null,
       };
       const res = await apiFetch(editing ? `/api/vouchers/${editing.id}` : "/api/vouchers", {
         method: editing ? "PUT" : "POST",
@@ -264,7 +310,9 @@ export function VouchersView() {
         <span>
           Voucher tampil di halaman pelanggan dan ditukar lewat <strong>keranjang</strong>. Aturan{" "}
           <strong>sekali pakai</strong>: satu akun hanya bisa menukar kode yang sama sekali, dan kuota
-          total membatasi jumlah pemakaian keseluruhan.
+          total membatasi jumlah pemakaian keseluruhan. Pilih <strong>Item tertentu</strong> untuk
+          membuat voucher yang hanya berlaku pada produk pilihan — potongan dihitung dari subtotal item
+          itu saja.
         </span>
       </div>
 
@@ -322,6 +370,16 @@ export function VouchersView() {
                     {v.ownerOnly && (
                       <span className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[9px] font-black uppercase tracking-wide text-emerald-700 ring-1 ring-emerald-200">
                         Pribadi — hasil tukar poin member
+                      </span>
+                    )}
+
+                    {formatVoucherScope(v) && (
+                      <span
+                        className="mt-1.5 inline-flex max-w-full items-center gap-1 rounded-full bg-orange-50 px-2 py-0.5 text-[9px] font-black uppercase tracking-wide text-orange-700 ring-1 ring-orange-200"
+                        title={(v.productNames ?? []).join(", ")}
+                      >
+                        <TicketPercent className="h-3 w-3 shrink-0" />
+                        <span className="truncate">{formatVoucherScope(v)}</span>
                       </span>
                     )}
 
@@ -492,6 +550,103 @@ export function VouchersView() {
                   <Wallet className="h-4 w-4" /> Nominal Rp
                 </button>
               </div>
+            </div>
+
+            {/* Cakupan produk — voucher umum atau khusus item tertentu */}
+            <div className="grid gap-1.5">
+              <Label>Berlaku Untuk Produk</Label>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setForm({ ...form, scope: "ALL" })}
+                  className={cn(
+                    "press-effect flex items-center justify-center gap-1.5 rounded-xl border p-2.5 text-xs font-bold transition-all",
+                    form.scope === "ALL"
+                      ? "border-orange-500 bg-orange-50 text-orange-700 ring-2 ring-orange-200"
+                      : "border-neutral-200 text-neutral-500 hover:border-orange-200"
+                  )}
+                >
+                  <Ticket className="h-4 w-4" /> Semua produk
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setForm({ ...form, scope: "ITEMS" })}
+                  className={cn(
+                    "press-effect flex items-center justify-center gap-1.5 rounded-xl border p-2.5 text-xs font-bold transition-all",
+                    form.scope === "ITEMS"
+                      ? "border-orange-500 bg-orange-50 text-orange-700 ring-2 ring-orange-200"
+                      : "border-neutral-200 text-neutral-500 hover:border-orange-200"
+                  )}
+                >
+                  <Search className="h-4 w-4" /> Item tertentu
+                </button>
+              </div>
+
+              {form.scope === "ITEMS" && (
+                <div className="mt-1 overflow-hidden rounded-xl border border-orange-200 bg-white">
+                  <div className="flex items-center gap-2 border-b border-orange-100 px-3 py-2">
+                    <Search className="h-3.5 w-3.5 shrink-0 text-neutral-400" />
+                    <input
+                      value={prodQuery}
+                      onChange={(e) => setProdQuery(e.target.value)}
+                      placeholder="Cari nama produk…"
+                      className="w-full bg-transparent text-xs font-semibold outline-none"
+                    />
+                    <span className="shrink-0 rounded-full bg-orange-100 px-2 py-0.5 text-[9px] font-black text-orange-700">
+                      {form.productIds.length} dipilih
+                    </span>
+                  </div>
+                  <div className="max-h-44 overflow-y-auto p-1">
+                    {filteredProducts.map((p) => {
+                      const on = form.productIds.includes(p.id);
+                      return (
+                        <button
+                          key={p.id}
+                          type="button"
+                          onClick={() =>
+                            setForm({
+                              ...form,
+                              productIds: on
+                                ? form.productIds.filter((x) => x !== p.id)
+                                : [...form.productIds, p.id],
+                            })
+                          }
+                          className={cn(
+                            "flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs transition",
+                            on ? "bg-orange-50" : "hover:bg-neutral-50"
+                          )}
+                        >
+                          <span className="text-base leading-none">{p.emoji}</span>
+                          <span className="min-w-0 flex-1 truncate font-bold text-neutral-700">{p.name}</span>
+                          <span className="shrink-0 text-[10px] font-semibold text-neutral-400">
+                            {formatIDR(p.price)}
+                          </span>
+                          <span
+                            className={cn(
+                              "flex h-4 w-4 shrink-0 items-center justify-center rounded border",
+                              on ? "border-orange-600 bg-orange-600 text-white" : "border-neutral-300"
+                            )}
+                          >
+                            {on && <Check className="h-3 w-3" />}
+                          </span>
+                        </button>
+                      );
+                    })}
+                    {!filteredProducts.length && (
+                      <p className="px-3 py-4 text-center text-[11px] font-semibold text-neutral-400">
+                        {products.length ? "Tidak ada produk yang cocok." : "Memuat daftar produk…"}
+                      </p>
+                    )}
+                  </div>
+                  <p className="border-t border-orange-100 bg-orange-50/40 px-3 py-2 text-[10px] leading-snug text-neutral-500">
+                    Keranjang pelanggan wajib memuat salah satu item ini; minimal belanja &amp; potongan
+                    dihitung dari subtotal item terpilih saja.
+                  </p>
+                </div>
+              )}
+              {form.scope === "ITEMS" && !form.productIds.length && (
+                <p className="text-[10px] font-bold text-red-500">Pilih minimal 1 produk di daftar atas.</p>
+              )}
             </div>
 
             {/* Nilai + batas */}

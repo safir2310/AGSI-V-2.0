@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { getCurrentUser, isAdminRole } from "@/lib/auth";
 import {
@@ -151,7 +152,7 @@ export async function GET(req: NextRequest, { params }: Params) {
           qrisWebTrxId: null,
           qrisWebUrl: null,
           payChannel: null,
-          payMeta: null,
+          payMeta: Prisma.JsonNull,
         },
       });
       return NextResponse.json({
