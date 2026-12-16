@@ -21,6 +21,16 @@ model User {
   id                   String                @id @default(cuid())
   email                String                @unique
   passwordHash         String
+  // ===== GOOGLE SIGN-IN (OAuth 2.0 / OIDC, v1.3.49) =====
+  // googleId = "sub" Google (provider account ID); null = akun non-Google.
+  // Email tetap identitas unik — satu akun bisa punya DUA metode masuk
+  // (kata sandi + Google) lewat penautan aman. Masuk Google KHUSUS
+  // pelanggan: OWNER/ADMIN/CASHIER/COURIER selalu pakai email & sandi.
+  googleId             String?               @unique
+  // Foto profil Google (ambil saat masuk; dipakai di profil pelanggan).
+  avatarUrl            String?
+  // Metode pembuatan akun awal: "password" | "google".
+  authProvider         String                @default("password")
   name                 String
   phone                String?
   // ===== AUTHENTICATOR (TOTP) =====
@@ -114,6 +124,19 @@ model Session {
   token     String   @unique
   userId    String
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+}
+
+// ===== STATE OAUTH GOOGLE (anti-CSRF + nonce, tahan lintas browser) =====
+// Alur Google Sign-In di aplikasi Android dimulai di WebView tapi kembali
+// lewat browser eksternal (Chrome) — cookie state TIDAK ikut pindah, jadi
+// state & nonce disimpan DI SERVER dan dihapus SEKALI PAKAI saat callback
+// (refresh/replay callback tidak bisa dipakai ulang).
+model GoogleAuthState {
+  id        String   @id @default(cuid())
+  state     String   @unique
+  nonce     String
   expiresAt DateTime
   createdAt DateTime @default(now())
 }

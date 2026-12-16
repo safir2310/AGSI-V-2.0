@@ -146,6 +146,31 @@ export function AppShell() {
     })();
   }, [go, loadProducts, loadOrders]);
 
+  // ===== ALIH OTOMATIS SETELAH MASUK GOOGLE (v1.3.49): pelanggan BARU
+  // diminta melengkapi profil (nomor HP) dulu; pelanggan lama langsung ke
+  // Beranda (sudah diarahkan boot di atas). Penanda ditulis halaman
+  // jembatan /auth/google/selesai lalu langsung dibuang di sini. =====
+  useEffect(() => {
+    if (!user) return;
+    let flag: string | null = null;
+    try {
+      flag = sessionStorage.getItem("agsi:google-redirect");
+      if (flag) sessionStorage.removeItem("agsi:google-redirect");
+    } catch {
+      return;
+    }
+    if (flag === "profil" && user.role === "CUSTOMER" && !user.phone) {
+      go("profile");
+      showNotice({
+        type: "info",
+        autoCloseMs: 7000,
+        title: "Lengkapi Profil Kamu",
+        message:
+          "Satu langkah lagi: isi nomor HP di profil supaya pesanan & layanan antar bisa diproses.",
+      });
+    }
+  }, [user, go, showNotice]);
+
   // ===== Sesi kedaluwarsa di tengah pakai (401 dari API) → kembali ke login =====
   useEffect(() => {
     const onExpired = () => {

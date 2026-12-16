@@ -63,6 +63,11 @@ export type SessionUser = {
   phone: string | null;
   role: string;
   points: number;
+  // ===== GOOGLE SIGN-IN (v1.3.49) ===== foto profil Google, metode awal
+  // pembuatan akun ("password"|"google"), dan apakah akun teraut Google.
+  avatarUrl: string | null;
+  authProvider: string;
+  googleLinked: boolean;
   // ===== PERSETUJUAN KEBIJAKAN DATA =====
   // ISO string atau null — null = belum pernah menyetujui kebijakan
   dataConsentAt: string | null;
@@ -87,6 +92,9 @@ async function findUserByToken(token: string | null | undefined): Promise<Sessio
     phone: u.phone,
     role: u.role,
     points: u.points,
+    avatarUrl: u.avatarUrl ?? null,
+    authProvider: u.authProvider ?? "password",
+    googleLinked: u.googleId !== null,
     dataConsentAt: u.dataConsentAt ? u.dataConsentAt.toISOString() : null,
     dataConsentVersion: u.dataConsentVersion,
     appTermsAt: u.appTermsAt ? u.appTermsAt.toISOString() : null,

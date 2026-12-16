@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ChickenLogo } from "@/components/logo/ChickenLogo";
+import { GoogleSignInButton } from "@/components/auth/GoogleSignInButton";
 import { setAuthToken, apiFetch } from "@/lib/api";
 import { validatePassword } from "@/lib/password-policy";
 import {
@@ -50,6 +51,23 @@ export function AuthView({ onSuccess }: AuthViewProps) {
   });
   /* Hitungan mundur cooldown tombol "Kirim ulang OTP" (detik) */
   const [otpCooldown, setOtpCooldown] = useState(0);
+
+  // ===== GOOGLE SIGN-IN (v1.3.49) — tombol hanya tampil bila fitur aktif
+  // di server (env GOOGLE_CLIENT_ID/SECRET terisi). Tanpa itu, halaman
+  // masuk tampil persis seperti sebelumnya. =====
+  const [googleReady, setGoogleReady] = useState(false);
+  useEffect(() => {
+    let batal = false;
+    fetch("/api/auth/google", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((d: { enabled?: boolean }) => {
+        if (!batal && d.enabled) setGoogleReady(true);
+      })
+      .catch(() => undefined);
+    return () => {
+      batal = true;
+    };
+  }, []);
 
   useEffect(() => {
     if (otpCooldown <= 0) return;
@@ -617,6 +635,29 @@ export function AuthView({ onSuccess }: AuthViewProps) {
                   )}
                 </Button>
               </form>
+
+              {/* ===== LANJUTKAN DENGAN GOOGLE (v1.3.49) — OAuth 2.0/OIDC.
+                  Putih, border abu-abu, ikon G resmi; khusus PELANGGAN —
+                  owner/admin/kasir tetap email & kata sandi. Muncul di
+                  mode MASUK maupun DAFTAR (Google otomatis membuat akun
+                  pelanggan baru bila email belum terdaftar). ===== */}
+              {googleReady && (
+                <div className="mt-4">
+                  <div className="flex items-center gap-3">
+                    <span className="h-px flex-1 bg-orange-100" />
+                    <span className="text-[10px] font-black uppercase tracking-wider text-neutral-400">
+                      ATAU
+                    </span>
+                    <span className="h-px flex-1 bg-orange-100" />
+                  </div>
+                  <div className="mt-3">
+                    <GoogleSignInButton />
+                  </div>
+                  <p className="mt-1.5 text-center text-[11px] text-neutral-400">
+                    Masuk/daftar sekali klik dengan akun Google — khusus pelanggan.
+                  </p>
+                </div>
+              )}
 
               {/* ===== LOGIN BIOMETRIK (satu tombol sederhana) =====
                   Face ID / pemindaian wajah & sidik jari memakai alur WebAuthn
