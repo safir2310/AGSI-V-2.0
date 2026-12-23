@@ -286,6 +286,8 @@ export type ChatMessageInfo = {
   /** CUSTOMER | CASHIER (klien) atau ADMIN | OWNER (petugas CS) */
   senderRole: string;
   body: string;
+  /** true = pesan membawa foto (dimuat on-demand via /api/chat/image/[id]) */
+  hasImage?: boolean;
   createdAt: string;
 };
 

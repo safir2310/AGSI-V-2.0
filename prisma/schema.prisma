@@ -114,6 +114,10 @@ model ChatMessage {
   senderName String // snapshot nama pengirim saat itu
   senderRole String
   body       String
+  // Foto chat (pola sama dengan foto produk): base64 di DB, disajikan on-demand
+  // via /api/chat/image/[id] (ber-auth) — daftar pesan TIDAK memuat bytes.
+  imageData  String?
+  imageMime  String?
   createdAt  DateTime   @default(now())
 
   @@index([threadId, createdAt])

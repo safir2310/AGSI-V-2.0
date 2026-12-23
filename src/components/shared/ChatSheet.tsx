@@ -5,6 +5,7 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
   ArrowLeft,
   ChevronRight,
+  ImagePlus,
   Loader2,
   MessageCircle,
   Send,
@@ -13,6 +14,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { ChickenBadge } from "@/components/logo/ChickenLogo";
 import { apiFetch } from "@/lib/api";
+import { compressProofPhoto } from "@/lib/photo-compress";
 import { useNoticeStore } from "@/lib/store";
 import {
   isStaffSender,
@@ -73,6 +75,12 @@ export function ChatSheet({ open, onClose, user, targetUserId = null }: ChatShee
   const [draft, setDraft] = useState("");
   const [loading, setLoading] = useState(false);
   const [sending, setSending] = useState(false);
+  /** Foto siap kirim (data-URL terkompresi di perangkat pengirim) */
+  const [pendingImage, setPendingImage] = useState<string | null>(null);
+  /** Cache objectURL foto pesan: id pesan → URL (null = memuat, "" = gagal) */
+  const [imageUrls, setImageUrls] = useState<Record<string, string | null>>({});
+  const [lightbox, setLightbox] = useState<{ url: string; sender: string } | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const listRef = useRef<HTMLDivElement>(null);
   const openThreadId = openThread?.id ?? null;
@@ -135,6 +143,8 @@ export function ChatSheet({ open, onClose, user, targetUserId = null }: ChatShee
     setOpenThread(null);
     setMessages([]);
     setDraft("");
+    setPendingImage(null);
+    setLightbox(null);
     // Dari kartu pesanan admin: langsung masuk percakapan pelanggan itu
     if (isAdmin && targetUserId) {
       void openThreadByUserId(targetUserId);
@@ -144,6 +154,40 @@ export function ChatSheet({ open, onClose, user, targetUserId = null }: ChatShee
     const p = isAdmin ? fetchThreads() : fetchMessages();
     void p.finally(() => setLoading(false));
   }, [open, isAdmin, targetUserId, fetchThreads, fetchMessages, openThreadByUserId]);
+
+  /** Muat on-demand foto pesan yang belum punya URL (polling aman: hanya yang
+      belum ada di cache). "" = gagal memuat → gelembung menampilkan 📷 saja. */
+  useEffect(() => {
+    if (!open) return;
+    const missing = messages.filter((m) => m.hasImage && imageUrls[m.id] === undefined);
+    if (!missing.length) return;
+    setImageUrls((cur) => {
+      const next = { ...cur };
+      for (const m of missing) next[m.id] = null;
+      return next;
+    });
+    void (async () => {
+      for (const m of missing) {
+        try {
+          const res = await apiFetch(`/api/chat/image/${m.id}`, { cache: "no-store" });
+          if (!res.ok) throw new Error("gagal");
+          const blob = await res.blob();
+          setImageUrls((cur) => ({ ...cur, [m.id]: URL.createObjectURL(blob) }));
+        } catch {
+          setImageUrls((cur) => ({ ...cur, [m.id]: "" }));
+        }
+      }
+    })();
+  }, [messages, open, imageUrls]);
+
+  /** Sheet tertutup → lepaskan semua objectURL foto */
+  useEffect(() => {
+    if (open) return;
+    setImageUrls((cur) => {
+      for (const v of Object.values(cur)) if (v) URL.revokeObjectURL(v);
+      return {};
+    });
+  }, [open]);
 
   /** Polling ringan selama sheet terbuka (daftar / utas aktif) */
   useEffect(() => {
@@ -240,9 +284,32 @@ export function ChatSheet({ open, onClose, user, targetUserId = null }: ChatShee
     void fetchThreads();
   };
 
+  /** Pilih & padatkan foto (kamera/galeri) di perangkat sebelum dilampirkan */
+  const pickImage = async (file: File | undefined) => {
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      showNotice({
+        type: "error",
+        title: "Bukan Gambar",
+        message: "Pilih file foto (JPEG/PNG/WebP/GIF) ya.",
+      });
+      return;
+    }
+    try {
+      const dataUrl = await compressProofPhoto(file, 240_000);
+      setPendingImage(dataUrl);
+    } catch (e) {
+      showNotice({
+        type: "error",
+        title: "Foto Gagal Diproses",
+        message: e instanceof Error ? e.message : "Coba foto lain ya.",
+      });
+    }
+  };
+
   const send = async () => {
     const text = draft.trim();
-    if (!text || sending) return;
+    if ((!text && !pendingImage) || sending) return;
     if (isAdmin && !openThread) return;
     setSending(true);
     try {
@@ -250,7 +317,9 @@ export function ChatSheet({ open, onClose, user, targetUserId = null }: ChatShee
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(
-          isAdmin ? { body: text, userId: openThread!.userId } : { body: text }
+          isAdmin
+            ? { body: text, userId: openThread!.userId, image: pendingImage ?? undefined }
+            : { body: text, image: pendingImage ?? undefined }
         ),
       });
       const data = await res.json();
@@ -260,11 +329,13 @@ export function ChatSheet({ open, onClose, user, targetUserId = null }: ChatShee
       }
       setMessages((cur) => [...cur, data.message as ChatMessageInfo]);
       setDraft("");
+      setPendingImage(null);
       if (isAdmin && openThread) {
+        const snap = text || "📷 Foto";
         setThreads((cur) =>
           cur.map((t) =>
             t.id === openThread.id
-              ? { ...t, lastMessageBody: text, lastSenderRole: user.role, unreadAdmin: 0 }
+              ? { ...t, lastMessageBody: snap, lastSenderRole: user.role, unreadAdmin: 0 }
               : t
           )
         );
@@ -446,22 +517,83 @@ export function ChatSheet({ open, onClose, user, targetUserId = null }: ChatShee
                         <div
                           className={cn(
                             "max-w-[80%] rounded-2xl px-3.5 py-2.5 shadow-sm",
+                            m.hasImage && "overflow-hidden px-1.5 py-1.5",
                             mine(m)
                               ? "rounded-br-md bg-orange-600 text-white"
                               : "rounded-bl-md border border-orange-100 bg-white text-neutral-800"
                           )}
                         >
                           {!mine(m) && (
-                            <p className="mb-0.5 text-[10px] font-black uppercase tracking-wide text-orange-600">
+                            <p
+                              className={cn(
+                                "text-[10px] font-black uppercase tracking-wide text-orange-600",
+                                m.hasImage ? "px-2 pt-1" : "mb-0.5"
+                              )}
+                            >
                               {isStaffSender(m.senderRole) ? "CS AGSI" : m.senderName}
                             </p>
                           )}
-                          <p className="whitespace-pre-wrap break-words text-[13px] leading-relaxed">
-                            {m.body}
-                          </p>
+                          {m.hasImage && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const url = imageUrls[m.id];
+                                if (url) {
+                                  setLightbox({
+                                    url,
+                                    sender: isStaffSender(m.senderRole) ? "CS AGSI" : m.senderName,
+                                  });
+                                }
+                              }}
+                              aria-label="Perbesar foto"
+                              className="press-effect relative block w-full overflow-hidden rounded-xl"
+                            >
+                              {imageUrls[m.id] ? (
+                                <img
+                                  src={imageUrls[m.id] as string}
+                                  alt="Foto chat"
+                                  className="max-h-56 w-auto max-w-full"
+                                />
+                              ) : imageUrls[m.id] === null ? (
+                                <span
+                                  className={cn(
+                                    "flex h-36 w-56 items-center justify-center",
+                                    mine(m) ? "bg-orange-500/40" : "bg-orange-100/70"
+                                  )}
+                                >
+                                  <Loader2
+                                    className={cn(
+                                      "h-5 w-5 animate-spin",
+                                      mine(m) ? "text-white" : "text-orange-400"
+                                    )}
+                                  />
+                                </span>
+                              ) : (
+                                <span
+                                  className={cn(
+                                    "flex h-36 w-56 items-center justify-center text-3xl",
+                                    mine(m) ? "bg-orange-500/40" : "bg-orange-100/70"
+                                  )}
+                                >
+                                  📷
+                                </span>
+                              )}
+                            </button>
+                          )}
+                          {(m.body || !m.hasImage) && (
+                            <p
+                              className={cn(
+                                "whitespace-pre-wrap break-words text-[13px] leading-relaxed",
+                                m.hasImage && "px-2 pb-0.5 pt-1.5"
+                              )}
+                            >
+                              {m.body}
+                            </p>
+                          )}
                           <p
                             className={cn(
-                              "mt-1 text-right text-[9px] font-semibold",
+                              "text-right text-[9px] font-semibold",
+                              m.hasImage ? "px-2 pb-1 pt-0.5" : "mt-1",
                               mine(m) ? "text-orange-100/80" : "text-neutral-400"
                             )}
                           >
@@ -479,33 +611,102 @@ export function ChatSheet({ open, onClose, user, targetUserId = null }: ChatShee
                     e.preventDefault();
                     void send();
                   }}
-                  className="flex shrink-0 items-center gap-2 border-t border-orange-100 bg-white px-3 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]
-                    "
+                  className="shrink-0 border-t border-orange-100 bg-white px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2.5"
                 >
-                  <Input
-                    value={draft}
-                    onChange={(e) => setDraft(e.target.value)}
-                    maxLength={500}
-                    placeholder={isAdmin ? "Balas pelanggan…" : "Tulis pesanmu…"}
-                    className="border-orange-200 focus-visible:ring-orange-400"
-                    aria-label="Tulis pesan"
-                  />
-                  <button
-                    type="submit"
-                    disabled={!draft.trim() || sending}
-                    aria-label="Kirim pesan"
-                    className="press-effect flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-orange-600 text-white shadow-lg shadow-orange-500/30 transition hover:bg-orange-700 disabled:opacity-50"
-                  >
-                    {sending ? (
-                      <Loader2 className="h-4.5 w-4.5 animate-spin" />
-                    ) : (
-                      <Send className="h-4.5 w-4.5" />
-                    )}
-                  </button>
+                  {pendingImage && (
+                    <div className="mb-2.5 flex items-center gap-2 rounded-xl border border-orange-200 bg-orange-50 p-1.5">
+                      <img
+                        src={pendingImage}
+                        alt="Pratinjau foto yang akan dikirim"
+                        className="h-12 w-12 rounded-lg object-cover"
+                      />
+                      <p className="min-w-0 flex-1 truncate text-[11px] font-bold text-neutral-600">
+                        Foto siap dikirim 📎 {draft.trim() ? "— dengan pesan" : "— tanpa pesan"}
+                      </p>
+                      <button
+                        type="button"
+                        aria-label="Buang foto"
+                        onClick={() => setPendingImage(null)}
+                        className="press-effect flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white text-neutral-400 shadow-sm hover:bg-red-50 hover:text-red-500"
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
+                    </div>
+                  )}
+                  <div className="flex items-center gap-2">
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) => {
+                        void pickImage(e.target.files?.[0]);
+                        e.target.value = "";
+                      }}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => fileInputRef.current?.click()}
+                      aria-label="Lampirkan foto"
+                      disabled={sending}
+                      className="press-effect flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-orange-200 bg-orange-50 text-orange-600 transition hover:bg-orange-100 disabled:opacity-50"
+                    >
+                      <ImagePlus className="h-4.5 w-4.5" />
+                    </button>
+                    <Input
+                      value={draft}
+                      onChange={(e) => setDraft(e.target.value)}
+                      maxLength={500}
+                      placeholder={isAdmin ? "Balas pelanggan…" : "Tulis pesanmu…"}
+                      className="min-w-0 flex-1 border-orange-200 focus-visible:ring-orange-400"
+                      aria-label="Tulis pesan"
+                    />
+                    <button
+                      type="submit"
+                      disabled={(!draft.trim() && !pendingImage) || sending}
+                      aria-label="Kirim pesan"
+                      className="press-effect flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-orange-600 text-white shadow-lg shadow-orange-500/30 transition hover:bg-orange-700 disabled:opacity-50"
+                    >
+                      {sending ? (
+                        <Loader2 className="h-4.5 w-4.5 animate-spin" />
+                      ) : (
+                        <Send className="h-4.5 w-4.5" />
+                      )}
+                    </button>
+                  </div>
                 </form>
               </>
             )}
           </motion.div>
+
+          {/* ===== LIGHTBOX — ketuk foto di gelembung untuk perbesar ===== */}
+          {lightbox && (
+            <motion.div
+              initial={prefersReduced ? false : { opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={prefersReduced ? undefined : { opacity: 0 }}
+              className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-neutral-950/90 p-5"
+              onClick={(e) => {
+                if (e.target === e.currentTarget) setLightbox(null);
+              }}
+            >
+              <img
+                src={lightbox.url}
+                alt={`Foto dari ${lightbox.sender}`}
+                className="max-h-[78dvh] max-w-full rounded-2xl object-contain shadow-2xl"
+              />
+              <p className="mt-3 text-[11px] font-black uppercase tracking-wide text-white/80">
+                {lightbox.sender}
+              </p>
+              <button
+                onClick={() => setLightbox(null)}
+                aria-label="Tutup foto"
+                className="press-effect mt-3 flex h-11 w-11 items-center justify-center rounded-full bg-white/15 text-white hover:bg-white/30"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </motion.div>
+          )}
         </motion.div>
       )}
     </AnimatePresence>
