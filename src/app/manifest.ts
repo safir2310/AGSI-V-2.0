@@ -14,7 +14,8 @@ import type { MetadataRoute } from "next";
  *
  * File ikon: public/push-icon-192.png, public/push-icon-512.png,
  * public/icon-192-maskable.png, public/icon-512-maskable.png
- * (dibuat scripts/make-store-assets.py).
+ * (dibuat scripts/make-ios-icons.py — desain ayam 3D di latar oranye
+ * full-bleed; apple-touch-icon 180/167/152 untuk iPhone juga dari sana).
  */
 export default function manifest(): MetadataRoute.Manifest {
   return {

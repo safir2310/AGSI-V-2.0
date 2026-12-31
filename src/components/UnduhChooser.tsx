@@ -118,8 +118,8 @@ export default function UnduhChooser() {
           </p>
           <ol className="mt-2.5 list-decimal space-y-1.5 pl-5 text-[12px] leading-relaxed text-neutral-600">
             <li>
-              Buka <b>agsi.web.id</b> di <b>Safari</b> — wajib Safari, aplikasi
-              web hanya bisa dipasang lewat Safari.
+              Buka <b>agsi-v-3-0.vercel.app</b> di <b>Safari</b> — wajib Safari,
+              aplikasi web hanya bisa dipasang lewat Safari.
             </li>
             <li>
               Ketuk tombol <b>Bagikan</b> (kotak dengan panah ke atas ▲) di bar
