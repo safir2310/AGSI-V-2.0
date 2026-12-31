@@ -39,8 +39,12 @@
  *  1.3.50 — SETUJU DI CHROME → LANGSUNG PULANG KE APLIKASI: halaman selesai
  *  menembak deep link agsi://google-selesai membawa token sesi (dipasang
  *  sebagai cookie + token Bearer di WebView); Chrome tak lagi menjadi tempat
- *  sesi berjalan. */
-export const LATEST_APP_VERSION = "1.3.50";
+ *  sesi berjalan.
+ *  1.3.51 — DOMAIN PRODUKSI BARU: URL internal (QR unduh, webhook DOKU,
+ *  fallback origin OAuth, WEB_APP_URL APK) pindah ke https://agsi-v-3-0.vercel.app
+ *  karena alias lama agsi-v-2-0.vercel.app mati (HTTP 402 Payment required).
+ *  APK dibangun ulang agar perangkat terpasang kembali bisa dipakai. */
+export const LATEST_APP_VERSION = "1.3.51";
 
 /** Lokasi APK di situs — diunduh lewat DownloadManager aplikasi (v1.1.0+) */
 export const APK_URL = "/agsi-app.apk";

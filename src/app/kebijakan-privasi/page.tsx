@@ -145,7 +145,7 @@ export default function KebijakanPrivasiPage() {
 
       <p className="mt-8 rounded-2xl border border-orange-100 bg-orange-50/60 px-4 py-3 text-[11px] leading-relaxed text-orange-700">
         Halaman ini dapat diakses publik tanpa login di{" "}
-        <b>agsi-v-2-0.vercel.app/kebijakan-privasi</b> — URL resmi yang kami lampirkan pada
+        <b>agsi-v-3-0.vercel.app/kebijakan-privasi</b> — URL resmi yang kami lampirkan pada
         pendaftaran aplikasi di Google Play Store dan Apple App Store.
       </p>
     </main>

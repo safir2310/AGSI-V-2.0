@@ -18,7 +18,7 @@ object SiteConfig {
     val BASE_URL: String = BuildConfig.AGSI_BASE_URL.trimEnd('/')
 
     /** Host utama website produksi */
-    private const val PRIMARY_HOST = "agsi-v-2-0.vercel.app"
+    private const val PRIMARY_HOST = "agsi-v-3-0.vercel.app"
 
     /**
      * Domain pembayaran yang boleh dimuat sebagai navigasi utama di WebView

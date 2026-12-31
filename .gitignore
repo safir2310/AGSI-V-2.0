@@ -85,6 +85,8 @@ tool-results
 
 # APK disalin saat build oleh scripts/copy-apk.mjs — jangan di-commit
 public/agsi-app.apk
+scripts/tmp/
+download/backup-db-lama-agsi.json
 
 # Toolchain build di sandbox (tidak untuk repo)
 .android-sdk/

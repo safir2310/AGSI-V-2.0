@@ -381,7 +381,7 @@ export const DOKU_ENABLED =
  */
 export const DOKU_CHECKOUT_CALLBACK_URL = (
   process.env.DOKU_CHECKOUT_CALLBACK_URL ??
-  "https://agsi-v-2-0.vercel.app/api/webhooks/qris"
+  "https://agsi-v-3-0.vercel.app/api/webhooks/qris"
 ).trim();
 
 /**
@@ -395,7 +395,7 @@ export const DOKU_CHECKOUT_CALLBACK_URL = (
 export const DOKU_CHECKOUT_CALLBACK_BASE = (
   process.env.NEXT_PUBLIC_APP_URL ??
   process.env.APP_URL ??
-  "https://agsi-v-2-0.vercel.app"
+  "https://agsi-v-3-0.vercel.app"
 )
   .trim()
   .replace(/\/+$/, "");

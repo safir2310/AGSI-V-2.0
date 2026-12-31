@@ -35,12 +35,12 @@ android {
         applicationId = "com.agsi.pos"
         minSdk = 26
         targetSdk = 36
-        versionCode = 64
-        versionName = "1.3.50"
+        versionCode = 65
+        versionName = "1.3.51"
 
         // URL website yang dibungkus — dari gradle.properties (WEB_APP_URL)
         val webAppUrl = (project.findProperty("WEB_APP_URL") as String?)
-            ?: "https://agsi-v-2-0.vercel.app"
+            ?: "https://agsi-v-3-0.vercel.app"
         buildConfigField("String", "AGSI_BASE_URL", "\"$webAppUrl\"")
     }
 

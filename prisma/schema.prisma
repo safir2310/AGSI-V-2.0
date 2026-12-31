@@ -9,12 +9,13 @@ generator client {
 }
 
 datasource db {
-  // Supabase (Postgres) — aws-1-ap-southeast-1.pooler.supabase.com (pooler
-  // pgbouncer utk serverless). Runtime: DATABASE_URL lewat PrismaClient
-  // standar (tanpa adapter). Era sebelumnya: Turso/libSQL (prisma/sql/
-  // sqlite-schema.sql), era awal: Prisma Postgres.
-  provider = "postgresql"
-  url      = env("DATABASE_URL")
+  // NEON POSTGRES (Vercel) — ep-late-brook-bsm5k0ie (aws ap-southeast-1).
+  // Runtime: DATABASE_URL = endpoint POOLED (PgBouncer) → param `pgbouncer=true`
+  // mematikan prepared statement. directUrl: endpoint langsung khusus CLI/migrate.
+  // Era sebelumnya: Supabase, Turso/libSQL (prisma/sql/sqlite-schema.sql), Prisma Postgres.
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
 }
 
 model User {

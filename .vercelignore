@@ -1,0 +1,11 @@
+# Upload deploy: hanya kode sumber yang dibutuhkan build web.
+download/*
+!download/AGSI-release-1.3.44.apk
+upload/
+skills/
+android/
+examples/
+tests/
+docs/
+scripts/tmp/
+mini-services/

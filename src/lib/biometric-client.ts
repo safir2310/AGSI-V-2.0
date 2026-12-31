@@ -240,7 +240,7 @@ export async function loginBiometric(
  * browser); begitu dipilih, sidik jari/Face ID langsung dipindai dan onSuccess
  * dipanggil → masuk akun.
  *
- * Catatan penting: dialog biometrik sistem (mis. "Masuk ke agsi-v-2-0.vercel.app
+ * Catatan penting: dialog biometrik sistem (mis. "Masuk ke agsi-v-3-0.vercel.app
  * dengan kunci sandi Anda…") TIDAK BISA dihilangkan aplikasi web — Chrome/
  * Android/iOS wajib menampilkan dialog itu karena di DALAM dialog itulah
  * sidik jari dipindai; browser melarang situs membaca biometrik secara senyap.

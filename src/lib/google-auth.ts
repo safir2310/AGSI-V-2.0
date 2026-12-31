@@ -17,7 +17,7 @@ export const OAUTH_STATE_TTL_MS = 15 * 60 * 1000;
 
 /**
  * ORIGIN KANONIK OAUTH — domain yang terdaftar di Authorized redirect URIs
- * Google Cloud. Situs bisa dibuka lewat host lain (alias agsi-v-2-0.vercel.app
+ * Google Cloud. Situs bisa dibuka lewat host lain (alias agsi-v-3-0.vercel.app
  * di APK 1.3.48, URL preview berakhiran acak, dsb.) — kalau redirect_uri ikut
  * host itu, Google menolak dengan 400 redirect_uri_mismatch. Karena itu alur
  * SELALU memakai origin kanonik ini, apa pun tempat tombol diklik. Bila
@@ -25,7 +25,7 @@ export const OAUTH_STATE_TTL_MS = 15 * 60 * 1000;
  */
 export function canonicalOAuthOrigin(): string {
   const fromEnv = process.env.GOOGLE_OAUTH_ORIGIN?.trim().replace(/\/+$/, "");
-  return fromEnv || "https://ayamgepreksambalijo.vercel.app";
+  return fromEnv || "https://agsi-v-3-0.vercel.app";
 }
 
 /** Konfigurasi dari env Vercel — enabled = tombol Google tampil. */

@@ -519,7 +519,7 @@ function subEl(text: string, d: { w: number; h: number }): StudioElement {
 
 /* ===================== QR & Barcode panel ===================== */
 function QrPanel({ api }: { api: EditorApi }) {
-  const [qr, setQr] = useState("https://ayamgepreksambalijo.vercel.app");
+  const [qr, setQr] = useState("https://agsi-v-3-0.vercel.app");
   const [fg, setFg] = useState("#111111");
   const [bg, setBg] = useState("#FFFFFF");
   const [bc, setBc] = useState("AGSI-0001");

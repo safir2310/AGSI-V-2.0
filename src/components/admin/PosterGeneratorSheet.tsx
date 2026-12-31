@@ -1045,7 +1045,7 @@ export function PosterGeneratorSheet({ open, onClose }: { open: boolean; onClose
 
   /** Salin caption promosi siap-tempel ke papan klip */
   const caption = useMemo(
-    () => buildCaption(state, qrValue || "https://agsi-v-2-0.vercel.app/unduh"),
+    () => buildCaption(state, qrValue || "https://agsi-v-3-0.vercel.app/unduh"),
     [state, qrValue]
   );
   const copyCaption = async () => {
