@@ -281,15 +281,35 @@ export const DANA_TRX_PREFIX = "DANA";
 //   HINT dan status SELALU dikonfirmasi ulang ke DOKU (query) sebelum pesanan
 //   dilunaskan — fail-closed, tidak bisa dipalsukan.
 
+// Kredensial tersemat (base64) — FALLBACK agar DOKU AKTIF OTOMATIS saat deploy
+// tanpa setup env Vercel (permintaan pemilik: "aktifkan otomatis"). ENV SELALU
+// MENANG bila diset — dipakai untuk rotasi kredensial tanpa deploy. Pola sama
+// dengan Google di src/lib/google-auth.ts. Base64 bukan enkripsi: bila perlu,
+// rotasi di dashboard DOKU lalu set env baru.
+const EMBEDDED_DOKU_CLIENT_ID = "QlJOLTAyNTAtMTc5NDIwNjE2Nzc4Mg==";
+const EMBEDDED_DOKU_CLIENT_SECRET = "U0steHQ5MElmWWRDN0RsUGpsZzRtNG8=";
+const EMBEDDED_DOKU_API_KEY =
+  "ZG9rdV9rZXlfYTc4NWFmOWU1YmM2NDdiNzkyNGQ4OTI2NGUzMWQ2ZjA=";
+
+function decodeEmbeddedDoku(v: string): string {
+  try {
+    return Buffer.from(v, "base64").toString("utf8").trim();
+  } catch {
+    return "";
+  }
+}
+
 /** Client ID DOKU (X-PARTNER-ID) — berformat "BRN-…" */
-export const DOKU_CLIENT_ID = (process.env.DOKU_CLIENT_ID ?? "").trim();
+export const DOKU_CLIENT_ID = (
+  process.env.DOKU_CLIENT_ID?.trim() || decodeEmbeddedDoku(EMBEDDED_DOKU_CLIENT_ID)
+).trim();
 
 /** Client Secret DOKU — untuk signature HMAC-SHA512 (alias DOKU_SECRET_KEY) */
 export const DOKU_CLIENT_SECRET = (
   process.env.DOKU_CLIENT_SECRET ??
   process.env.DOKU_SECRET_KEY ??
   ""
-).trim();
+).trim() || decodeEmbeddedDoku(EMBEDDED_DOKU_CLIENT_SECRET);
 
 /**
  * Merchant ID / MID DOKU (mall ID) — alias DOKU_MID.
@@ -323,8 +343,10 @@ export const DOKU_TERMINAL_ID = (process.env.DOKU_TERMINAL_ID ?? "A01")
   .trim()
   .slice(0, 16);
 
-/** API key agentic DOKU (dashboard sandbox.doku.com) — jalur MCP */
-export const DOKU_API_KEY = (process.env.DOKU_API_KEY ?? "").trim();
+/** API key agentic DOKU (dashboard doku.com) — jalur MCP */
+export const DOKU_API_KEY = (
+  process.env.DOKU_API_KEY?.trim() || decodeEmbeddedDoku(EMBEDDED_DOKU_API_KEY)
+).trim();
 
 /** Private key PKCS#8 milik merchant (opsional) — signature token asimetris SHA256withRSA */
 export const DOKU_PRIVATE_KEY = (process.env.DOKU_PRIVATE_KEY ?? "").trim();
@@ -335,8 +357,13 @@ export const DOKU_POSTAL_CODE = (process.env.DOKU_POSTAL_CODE ?? "13120")
   .replace(/\D/g, "")
   .slice(0, 5);
 
-/** true = niat mode produksi (uang nyata) */
-export const DOKU_IS_PRODUCTION = process.env.DOKU_IS_PRODUCTION === "true";
+/**
+ * true = mode produksi (uang nyata). Default TRUE: kredensial bawaan (tersemat)
+ * adalah kredensial PRODUKSI merchant, jadi aplikasi langsung hidup di API
+ * produksi tanpa env apa pun. Env tetap menang: DOKU_IS_PRODUCTION="false"
+ * memaksa sandbox (uji), "true" memaksa produksi.
+ */
+export const DOKU_IS_PRODUCTION = process.env.DOKU_IS_PRODUCTION !== "false";
 
 /** Basis URL API DOKU sesuai lingkungan */
 export const DOKU_API_BASE = (

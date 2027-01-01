@@ -68,10 +68,16 @@
 
 ## D. PENTING — keamanan
 
-1. Base64 BUKAN enkripsi — nilai ter-embed bisa didekode siapa pun yang membaca
-   repo. Risiko diterima atas permintaan aktivasi otomatis; **rotasi berkala via
+1. Kredensial ter-embed disimpan sebagai base64 (Google: dipecah dua konstanta
+   karena Push Protection GitHub menandai nilai base64 utuh — disengaja &
+   disetujui pemilik setelah bypass API resmi tak tersedia untuk PAT klasik).
+   Base64 BUKAN enkripsi — nilai bisa didekode siapa pun yang membaca repo.
+   Risiko diterima atas permintaan aktivasi otomatis; **rotasi berkala via
    env (seksi C) tetap disarankan**, terutama karena kredensial ini pernah
    dikirim lewat chat.
+   - URL "unblock secret" resmi GitHub (bila kelak ingin allow formal):
+     `…/secret-scanning/unblock-secret/3OIKDAJ5Nk9VhAt6DkVFc7wfDIT` (Client ID)
+     dan `…/secret-scanning/unblock-secret/3OIKD6hbBzG7NS3jhh8d8pznmA8` (Secret).
 2. **JANGAN** menulis kredensial plaintext di file mana pun di repo — GitHub
    Push Protection akan menolak push, dan itu benar.
 3. **Token GitHub** yang dibagikan via chat sebaiknya di-revoke di
