@@ -4,6 +4,36 @@
 > Midtrans). Selama kanal QRIS akun DOKU belum aktif, aplikasi otomatis jatuh ke
 > gateway bawaan (mode uji) sehingga QRIS **tetap jalan** tanpa gangguan.
 
+## 00. AKTIFKAN DOKU DI PRODUKSI (agsi-v-3-0) — VIA ENV VERCEL, BUKAN DI REPO
+
+Kredensial produksi **TIDAK di-commit ke repo** — repo ini PUBLIK, dan GitHub
+Push Protection otomatis menolak push yang mengandung rahasia. Cara resmi
+mengaktifkan DOKU di project produksi `agsi-v-3-0`:
+
+1. Vercel Dashboard (akun pemilik) → project **agsi-v-3-0** → Settings →
+   **Environment Variables**.
+2. Isi (nilai kredensial produksi milik pemilik, diberikan via pesan 1 Jan 2027):
+   - `DOKU_CLIENT_ID` — Client ID berformat `BRN-…`
+   - `DOKU_CLIENT_SECRET` — Client Secret berformat `SK-…`
+   - `DOKU_IS_PRODUCTION` — `true` (wajib, agar request mengarah ke `api.doku.com`)
+   - opsional: `DOKU_API_KEY` — API key agentic berformat `doku_key_…`
+3. **Redeploy** (Deployments → deployment terbaru → Redeploy) supaya env baru
+   terbaca oleh runtime.
+4. Verifikasi: buat pesanan uji Rp1.000 dari aplikasi → halaman bayar DOKU
+   (`checkout.doku.com`) muncul dengan kanal aktif → status `PENDING` ter-query;
+   webhook `{DOMAIN}/api/webhooks/qris` bersifat **fail-closed** (signature
+   HMAC-SHA512 diverifikasi, status selalu dikonfirmasi ulang ke DOKU).
+5. Rotasi: bila kredensial bocor, ganti di dashboard DOKU lalu perbarui env —
+   tanpa deploy ulang kode.
+
+Catatan teknis (teruji langsung ke `https://api.doku.com` dengan kredensial
+produksi pemilik): tanpa `DOKU_MERCHANT_ID` (MID) jalur SNAP nonaktif dan adapter
+otomatis memakai jalur **CHECKOUT legacy** (`POST /checkout/v1/payment`) — Check
+Status mengembalikan `404 data_not_found` (AUTH LOLOS) dan checkout membuat link
+`checkout.doku.com` dengan kanal QRIS + e-wallet + Virtual Account + O2O tersedia.
+Skrip verifikasi lokal (kredensial via env, nilai tidak pernah dicetak):
+`node scripts/test-doku-embed.ts`.
+
 ## 0. Update terbaru — pembayaran QRIS memakai QRIS E-WALLET DOKU
 
 Pesan dengan metode **QRIS** kini membuat checkout DOKU dengan filter SATU kanal:
