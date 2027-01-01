@@ -62,6 +62,10 @@ type QrisInfo = {
   /** Checkout ganda DOKU: true = paymentUrl adalah halaman QRIS DOKU ASLI
    *  (kanal QRIS saja) — dirender sebagai kartu QR (iframe), bukan QR tautan */
   qrPage: boolean;
+  /** TAMPILAN BARU (2027-01): true = payload adalah STRING QRIS EMVCo ASLI
+   *  dari DOKU (MCP agentic) / kode QRIS lokal — QR native dirender aplikasi
+   *  (qrcode.react), tanpa iframe halaman DOKU. */
+  qrEmvco: boolean;
   /** URL halaman checkout "semua metode" (DOKU Wallet, VA, dll.) — tombol */
   webUrl: string | null;
   mode: "GATEWAY" | "LOCAL";
@@ -278,6 +282,7 @@ export function QrisPaySheet({
         paymentUrl:
           typeof data.paymentUrl === "string" ? data.paymentUrl : null,
         qrPage: data.qrPage === true,
+        qrEmvco: data.qrEmvco === true,
         webUrl: typeof data.webUrl === "string" ? data.webUrl : null,
         mode: data.mode === "GATEWAY" ? "GATEWAY" : "LOCAL",
         autoVerify: !!data.autoVerify,
@@ -1122,6 +1127,60 @@ export function QrisPaySheet({
                         Coba Lagi
                       </button>
                     </div>
+                  ) : info?.qrEmvco && info?.payload ? (
+                    /* TAMPILAN BARU (permintaan pemilik): QRIS EMVCo ASLI dari
+                       DOKU dirender NATIVE — QR tajam ber-brand AGSI, tanpa
+                       iframe; pindai pakai e-wallet/m-Banking apa pun. Frame
+                       sudut = kesan kamera pemindai; nominal terisi otomatis. */
+                    <motion.div
+                      initial={prefersReduced ? false : { opacity: 0, scale: 0.94 }}
+                      animate={{ opacity: 1, scale: 1 }}
+                      className="flex flex-col items-center"
+                    >
+                      <div className="relative rounded-[22px] bg-white p-4 ring-2 ring-orange-200">
+                        {/* empat sudut frame pemindai */}
+                        {(
+                          [
+                            "-top-1.5 -left-1.5 rounded-tl-[18px] border-l-[3.5px] border-t-[3.5px]",
+                            "-top-1.5 -right-1.5 rounded-tr-[18px] border-r-[3.5px] border-t-[3.5px]",
+                            "-bottom-1.5 -left-1.5 rounded-bl-[18px] border-b-[3.5px] border-l-[3.5px]",
+                            "-bottom-1.5 -right-1.5 rounded-br-[18px] border-b-[3.5px] border-r-[3.5px]",
+                          ] as const
+                        ).map((pos) => (
+                          <span
+                            key={pos}
+                            aria-hidden
+                            className={`absolute h-7 w-7 border-orange-500 ${pos}`}
+                          />
+                        ))}
+                        <QRCodeSVG
+                          value={info.payload}
+                          size={228}
+                          level="M"
+                          marginSize={0}
+                          bgColor="#FFFFFF"
+                          fgColor="#1C1917"
+                          title={`QRIS DOKU ${order.code}`}
+                        />
+                        <span className="absolute inset-x-0 bottom-2 flex justify-center">
+                          <span className="flex items-center gap-1.5 rounded-full bg-red-600 px-3 py-1 text-[10px] font-black tracking-[0.25em] text-white shadow-lg shadow-red-600/30">
+                            <ScanLine className="h-3 w-3" /> QRIS
+                          </span>
+                        </span>
+                      </div>
+                      <div className="mt-2.5 flex flex-wrap items-center justify-center gap-1.5">
+                        {["GoPay", "DANA", "OVO", "ShopeePay", "LinkAja", "m-Banking"].map(
+                          (w) => (
+                            <span
+                              key={w}
+                              className="rounded-full bg-neutral-100 px-2 py-0.5 text-[9px] font-black text-neutral-500 ring-1 ring-neutral-200"
+                            >
+                              {w}
+                            </span>
+                          )
+                        )}
+                      </div>
+                    </motion.div>
                   ) : info?.paymentUrl && info.qrPage ? (
                     /* Checkout ganda DOKU: kartu QR = halaman QRIS DOKU ASLI
                        (kanal QRIS saja) — QR-nya QRIS EMVCo DOKU yang sebenarnya
@@ -1205,6 +1264,14 @@ export function QrisPaySheet({
                         <strong className="font-bold text-neutral-700">QRIS (GoPay, DANA, OVO, ShopeePay, LinkAja, m-Banking apa pun), DOKU Wallet, Virtual Account, &amp; kanal aktif lainnya</strong>. Kode QR di atas dipakai bila membayar dari HP lain.
                       </>
                     )}
+                  </p>
+                ) : info?.qrEmvco ? (
+                  <p className="mt-1 text-center text-[11px] leading-relaxed text-neutral-500">
+                    Buka <strong className="font-bold text-neutral-700">GoPay, DANA, OVO, ShopeePay, LinkAja, atau m-Banking apa pun</strong>, lalu pindai QR di atas —{" "}
+                    <strong className="font-bold text-neutral-700">nominal sudah terisi otomatis</strong>. Pesanan lunas sendiri begitu dana masuk.
+                    {info?.webUrl
+                      ? " Untuk Virtual Account, DOKU Wallet & metode lain, gunakan tombol di bawah."
+                      : ""}
                   </p>
                 ) : (
                   <p className="mt-1 text-center text-[11px] leading-relaxed text-neutral-500">
@@ -1373,21 +1440,21 @@ export function QrisPaySheet({
                 )}
 
                 {/* Tombol sesuai varian */}
-                {info?.paymentUrl && (
+                {(info?.paymentUrl || info?.webUrl) && (
                   <button
                     onClick={() => setDokuUrl(info.webUrl ?? info.paymentUrl)}
                     className="press-effect mt-4 flex h-12 w-full flex-col items-center justify-center rounded-xl bg-red-600 text-sm font-extrabold text-white shadow-lg shadow-red-500/30 hover:bg-red-700"
                   >
                     <span className="flex items-center gap-2">
                       <Wallet className="h-4 w-4" />
-                      {info?.qrPage
+                      {info?.qrPage || info?.qrEmvco
                         ? "Semua Metode Lain (DOKU)"
                         : order.method === "EWALLET"
                           ? "Bayar dengan E-Wallet (DOKU)"
                           : "Bayar QRIS E-Wallet (DOKU)"}
                     </span>
                     <span className="text-[9px] font-bold tracking-wide text-red-100">
-                      {info?.qrPage
+                      {info?.qrPage || info?.qrEmvco
                         ? "DOKU Wallet, Virtual Account, e-wallet & kanal aktif lain"
                         : "terbuka di dalam aplikasi — tanpa pindah halaman lain"}
                     </span>

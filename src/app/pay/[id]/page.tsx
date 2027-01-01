@@ -19,11 +19,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { motion } from "framer-motion";
+import { QRCodeSVG } from "qrcode.react";
 import {
   ArrowLeft,
   BadgeCheck,
   ChefHat,
   Loader2,
+  ScanLine,
+  Wallet,
   XCircle,
 } from "lucide-react";
 import { apiFetch } from "@/lib/api";
@@ -31,7 +34,15 @@ import { formatIDR } from "@/lib/types";
 
 type PayState =
   | { kind: "loading" }
-  | { kind: "waiting"; orderCode: string | null; amount: number | null }
+  | {
+      kind: "waiting";
+      orderCode: string | null;
+      amount: number | null;
+      /** TAMPILAN BARU: string QRIS EMVCo asli (QR native dirender di sini) */
+      qrPayload: string | null;
+      /** URL halaman "semua metode" DOKU (VA, DOKU Wallet, dll.) */
+      webUrl: string | null;
+    }
   | { kind: "paid"; orderCode: string | null; amount: number | null }
   | { kind: "cancelled"; notice: string | null }
   | { kind: "error"; message: string };
@@ -63,6 +74,13 @@ export default function PayPage() {
       const info = await infoRes.json().catch(() => ({}));
       const orderCode = typeof info.orderCode === "string" ? info.orderCode : null;
       const amount = typeof info.amount === "number" ? info.amount : null;
+      // TAMPILAN BARU: QRIS EMVCo asli (bukan URL) — QR native ditampilkan
+      const rawPayload = typeof info.payload === "string" ? info.payload : null;
+      const qrPayload =
+        rawPayload && !rawPayload.startsWith("http") && info.qrEmvco === true
+          ? rawPayload
+          : null;
+      const webUrl = typeof info.webUrl === "string" ? info.webUrl : null;
 
       const res = await apiFetch(`/api/orders/${id}/qris/status`, { cache: "no-store" });
       const data = await res.json().catch(() => ({}));
@@ -88,7 +106,13 @@ export default function PayPage() {
         setState({ kind: "paid", orderCode, amount });
         return;
       }
-      setState({ kind: "waiting", orderCode, amount });
+      setState({
+        kind: "waiting",
+        orderCode,
+        amount,
+        qrPayload,
+        webUrl,
+      });
     } catch {
       if (!alive.current) return;
       setState({
@@ -167,13 +191,64 @@ export default function PayPage() {
                 )}
               </p>
               {state.kind === "waiting" && (
-                <div className="mt-4 flex items-center justify-center gap-2 text-[11px] font-bold text-emerald-600">
-                  <span className="relative flex h-2.5 w-2.5">
-                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-60" />
-                    <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-emerald-500" />
-                  </span>
-                  Sistem memantau pembayaran otomatis
-                </div>
+                <>
+                  <div className="mt-4 flex items-center justify-center gap-2 text-[11px] font-bold text-emerald-600">
+                    <span className="relative flex h-2.5 w-2.5">
+                      <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-60" />
+                      <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-emerald-500" />
+                    </span>
+                    Sistem memantau pembayaran otomatis
+                  </div>
+                  {state.qrPayload ? (
+                    <motion.div
+                      initial={{ opacity: 0, scale: 0.94 }}
+                      animate={{ opacity: 1, scale: 1 }}
+                      className="mt-5 flex flex-col items-center"
+                    >
+                      <div className="relative rounded-[22px] bg-white p-4 ring-2 ring-orange-200">
+                        {(
+                          [
+                            "-top-1.5 -left-1.5 rounded-tl-[18px] border-l-[3.5px] border-t-[3.5px]",
+                            "-top-1.5 -right-1.5 rounded-tr-[18px] border-r-[3.5px] border-t-[3.5px]",
+                            "-bottom-1.5 -left-1.5 rounded-bl-[18px] border-b-[3.5px] border-l-[3.5px]",
+                            "-bottom-1.5 -right-1.5 rounded-br-[18px] border-b-[3.5px] border-r-[3.5px]",
+                          ] as const
+                        ).map((pos) => (
+                          <span
+                            key={pos}
+                            aria-hidden
+                            className={`absolute h-6 w-6 border-orange-500 ${pos}`}
+                          />
+                        ))}
+                        <QRCodeSVG
+                          value={state.qrPayload}
+                          size={200}
+                          level="M"
+                          marginSize={0}
+                          bgColor="#FFFFFF"
+                          fgColor="#1C1917"
+                          title={`QRIS DOKU ${state.orderCode ?? ""}`}
+                        />
+                        <span className="absolute inset-x-0 bottom-2 flex justify-center">
+                          <span className="flex items-center gap-1.5 rounded-full bg-red-600 px-3 py-1 text-[10px] font-black tracking-[0.25em] text-white shadow-lg shadow-red-600/30">
+                            <ScanLine className="h-3 w-3" /> QRIS
+                          </span>
+                        </span>
+                      </div>
+                      <p className="mt-2.5 text-[11px] leading-relaxed text-neutral-500">
+                        Buka <strong className="font-bold text-neutral-700">GoPay, DANA, OVO, ShopeePay, LinkAja, atau m-Banking</strong>, pindai QR di atas — nominal sudah terisi otomatis.
+                      </p>
+                      {state.webUrl ? (
+                        <button
+                          onClick={() => window.open(state.webUrl ?? "", "_self")}
+                          className="press-effect mt-3 flex h-10 w-full items-center justify-center gap-2 rounded-xl bg-red-600 text-xs font-extrabold text-white shadow-md shadow-red-500/30 hover:bg-red-700"
+                        >
+                          <Wallet className="h-3.5 w-3.5" /> Semua Metode Lain (DOKU)
+                        </button>
+                      ) : null}
+                    </motion.div>
+                  ) : null}
+                </>
               )}
             </>
           ) : state.kind === "paid" ? (

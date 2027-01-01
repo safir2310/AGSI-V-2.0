@@ -40,6 +40,8 @@ export type GatewayTransaction = {
   trxId: string;
   /** String QRIS siap dirender jadi QR code */
   qrString?: string;
+  /** NMID toko (QRIS MPM) — identitas merchant pada QR QRIS DOKU */
+  nmid?: string;
   /** URL gambar QR (jika penyedia hanya memberi gambar) */
   imageUrl?: string;
   /** URL halaman pembayaran (jalur DOKU Checkout — pelanggan menyelesaikan

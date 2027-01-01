@@ -147,6 +147,10 @@ export async function GET(_req: NextRequest, { params }: Params) {
       !!cachedPaymentUrl &&
       cachedProvider.startsWith("doku") &&
       !order.qrisFallbackReason;
+    // TAMPILAN BARU: payload = string QRIS EMVCo ASLI (QR native dirender
+    // aplikasi — MCP agentic DOKU / kode QRIS lokal) bukan URL halaman.
+    const cachedQrEmvco =
+      !!order.qrisPayload && !order.qrisPayload.startsWith("http") && !cachedQrPage;
     return NextResponse.json({
       ...base,
       amount: payAmount,
@@ -154,6 +158,7 @@ export async function GET(_req: NextRequest, { params }: Params) {
       payload: order.qrisPayload,
       ...(cachedPaymentUrl ? { paymentUrl: cachedPaymentUrl } : {}),
       ...(cachedQrPage ? { qrPage: true } : {}),
+      ...(cachedQrEmvco ? { qrEmvco: true } : {}),
       ...(order.qrisWebUrl ? { webUrl: order.qrisWebUrl } : {}),
       mode: "GATEWAY",
       autoVerify: true,
@@ -233,6 +238,9 @@ export async function GET(_req: NextRequest, { params }: Params) {
       trxProvider.startsWith("doku") && payload !== null && payload.startsWith("http")
         ? payload
         : undefined;
+    // TAMPILAN BARU: payload = string QRIS EMVCo ASLI dari DOKU (MCP agentic)
+    // atau kode QRIS lokal — QR native dirender aplikasi (bukan iframe).
+    const qrEmvco = !!payload && !payload.startsWith("http") && !paymentUrl;
     return NextResponse.json({
       ...base,
       amount: payAmount,
@@ -242,6 +250,7 @@ export async function GET(_req: NextRequest, { params }: Params) {
       ...(paymentUrl ? { paymentUrl } : {}),
       // Kartu QR = halaman QRIS DOKU asli (iframe) + tombol semua metode
       ...(trx.qrPage && paymentUrl ? { qrPage: true } : {}),
+      ...(qrEmvco ? { qrEmvco: true } : {}),
       ...(trx.webUrl ? { webUrl: trx.webUrl } : {}),
       mode: "GATEWAY",
       autoVerify: true,

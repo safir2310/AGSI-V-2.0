@@ -37,6 +37,7 @@ import {
   DOKU_APIKEY_READY,
   DOKU_CHECKOUT_CALLBACK_BASE,
   DOKU_CHECKOUT_READY,
+  DOKU_CHECKOUT_UI_BASE,
   DOKU_CLIENT_ID,
   DOKU_CLIENT_SECRET,
   DOKU_IS_PRODUCTION,
@@ -1052,6 +1053,67 @@ async function checkoutQueryStatus(
  * kartu QR kembali menampilkan QR tautan (perilaku lama) — transparan lewat
  * fallbackReason.
  */
+/**
+ * TAMPILAN BARU (permintaan pemilik 2027-01): ambil STRING QRIS EMVCo ASLI
+ * dari halaman checkout kanal QRIS — endpoint internal yang sama dipakai
+ * halaman DOKU di browser (terbukti hidup, probe scripts/probe-doku-generate-qris.ts):
+ *   GET  {UI}/checkout/v1/payment/<token>/show           -> request_id/client_id
+ *   POST {UI}/checkout/v1/payment/<token>/generate-qris  -> {qr_code, nmid}
+ * Token = segmen terakhir payment.url invoice QRIS. Respons qr_code adalah
+ * payload QRIS MPM EMVCo (awal "000201…") berisi NMID toko — dipindai semua
+ * e-wallet/m-Banking. Gagal (kanal belum siap, halaman berubah, dsb.) ->
+ * null: penelepon jatuh ke tampilan lama (iframe halaman QRIS DOKU).
+ */
+async function checkoutGenerateQrisString(
+  paymentUrl: string
+): Promise<{ qrString: string; nmid?: string } | null> {
+  const token = paymentUrl.split("/").filter(Boolean).pop() ?? "";
+  if (!token) return null;
+  try {
+    const showRes = await fetch(
+      `${DOKU_CHECKOUT_UI_BASE}/checkout/v1/payment/${token}/show`,
+      {
+        method: "GET",
+        headers: { "Client-Id": DOKU_CLIENT_ID, Accept: "application/json" },
+        cache: "no-store",
+        signal: AbortSignal.timeout(15_000),
+      }
+    );
+    if (!showRes.ok) return null;
+    const show = (await showRes.json().catch(() => ({}))) as Record<string, unknown>;
+    const requestId = typeof show.request_id === "string" ? show.request_id : "";
+    const clientId =
+      typeof show.client_id === "string" && show.client_id
+        ? show.client_id
+        : DOKU_CLIENT_ID;
+    const qrRes = await fetch(
+      `${DOKU_CHECKOUT_UI_BASE}/checkout/v1/payment/${token}/generate-qris`,
+      {
+        method: "POST",
+        headers: {
+          "Client-Id": clientId,
+          ...(requestId ? { "Request-Id": requestId } : {}),
+          Accept: "application/json",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ token_id: token }),
+        cache: "no-store",
+        signal: AbortSignal.timeout(15_000),
+      }
+    );
+    if (!qrRes.ok) return null;
+    const qr = (await qrRes.json().catch(() => ({}))) as Record<string, unknown>;
+    const qrCode = typeof qr.qr_code === "string" ? qr.qr_code : "";
+    if (!qrCode) return null;
+    return {
+      qrString: qrCode,
+      nmid: typeof qr.nmid === "string" ? qr.nmid : undefined,
+    };
+  } catch {
+    return null;
+  }
+}
+
 async function checkoutCreateDualQris(opts: {
   partnerReferenceNo: string;
   amount: number;
@@ -1117,11 +1179,22 @@ async function checkoutCreateDualQris(opts: {
     // menampilkan QR tautan, perilaku sebelumnya).
     return { ...web, qrPage: false };
   }
+  // TAMPILAN BARU: ambil STRING QRIS EMVCo ASLI dari halaman QRIS invoice
+  // (endpoint internal halaman checkout DOKU: /show + /generate-qris).
+  // Berhasil -> kartu QR native dirender aplikasi (tanpa iframe).
+  // Gagal -> iframe halaman QRIS DOKU (perilaku lama) tetap jadi cadangan.
+  const qrisNative = await checkoutGenerateQrisString(primary!.paymentUrl);
   return {
     trxId: primary!.trxId,
     paymentUrl: primary!.paymentUrl,
+    ...(qrisNative
+      ? {
+          qrString: qrisNative.qrString,
+          ...(qrisNative.nmid ? { nmid: qrisNative.nmid } : {}),
+        }
+      : {}),
     expiresAt: primary!.expiresAt,
-    qrPage: true,
+    qrPage: !qrisNative,
     ...(web ? { webTrxId: web.trxId, webUrl: web.paymentUrl } : {}),
   };
 }
@@ -1147,18 +1220,36 @@ export async function getQrisDokuStatusMulti(
   let notFound = 0;
   let expired = 0;
   for (const inv of invoices) {
+    let st: GatewayStatus | null = null;
     try {
-      const st = await checkoutQueryStatus(partnerReferenceNoOf(inv));
-      if (st === "PAID") return "PAID";
-      if (st === "EXPIRED") expired += 1;
+      st = await checkoutQueryStatus(partnerReferenceNoOf(inv));
     } catch (err) {
       if (err instanceof QrisGatewayError && err.status === 404) {
-        notFound += 1;
+        // Invoice tidak dikenal Check Status API — bisa jadi invoice QRIS MPM
+        // yang dibuat lewat MCP agentic (tampilan baru QR native): Check Status
+        // API checkout tidak melihatnya. Tanyakan lewat laporan MCP; hasil
+        // kosong = PENDING (fail-safe menunggu, jangan regenerasi QR).
+        try {
+          st = await mcpQueryStatus(partnerReferenceNoOf(inv));
+        } catch {
+          st = null;
+        }
+        if (!st || st === "PENDING") {
+          // MCP juga tidak menemukannya secara tegas — perlakukan masih
+          // menunggu HANYA bila ada invoice lain yang masih hidup; kalau ini
+          // satu-satunya, jangan bunuh QR (mcpQueryStatus PENDING = mungkin
+          // laporan DOKU lambat), kecuali benar-benar tak terketahui status.
+          if (!st) notFound += 1;
+          continue;
+        }
+      } else {
+        // Galat jaringan/5xx pada satu invoice — jangan bunuh layar bayar;
+        // perlakukan sementara sebagai menunggu (polling berikutnya coba lagi).
         continue;
       }
-      // Galat jaringan/5xx pada satu invoice — jangan bunuh layar bayar;
-      // perlakukan sementara sebagai menunggu (polling berikutnya coba lagi).
     }
+    if (st === "PAID") return "PAID";
+    if (st === "EXPIRED") expired += 1;
   }
   if (notFound === invoices.length) {
     throw new QrisGatewayError("Transaksi tidak ditemukan di DOKU.", 404);
@@ -1220,11 +1311,20 @@ export async function createQrisDokuPayment(opts: {
   }
 
   if (DOKU_CHECKOUT_READY) {
-    // Mode "ALL" (dipakai semua pesanan digital sejak update 2026-11-26):
-    // CHECKOUT GANDA — kartu QR = halaman QRIS DOKU asli + tombol semua
-    // metode. Mode lama "QRIS"/"EWALLET" tetap lewat ladder tunggal (kompat).
+    // TAMPILAN BARU (permintaan pemilik 2027-01): checkout ganda DOKU kini
+    // MENGAMBIL STRING QRIS EMVCo ASLI dari halaman QRIS invoice (endpoint
+    // internal halaman checkout: /show + /generate-qris — terbukti hidup,
+    // probe scripts/probe-doku-generate-qris.ts) sehingga kartu QR dirender
+    // NATIVE oleh aplikasi (qrcode.react) — cepat, tajam, tanpa iframe.
+    // Jalur MCP agentic (DOKU_API_KEY) ternyata TIDAK tersedia di produksi
+    // (HTTP 404 "No static resource doku-mcp-server/mcp") — hanya dipakai
+    // bila CHECKOUT tidak siap (lihat akhir fungsi).
     if (opts.channelMode === "ALL") {
-      return checkoutCreateDualQris({ partnerReferenceNo, amount, callbackRef: opts.callbackRef });
+      return checkoutCreateDualQris({
+        partnerReferenceNo,
+        amount,
+        callbackRef: opts.callbackRef,
+      });
     }
     return checkoutCreateQris({
       partnerReferenceNo,

@@ -46,6 +46,12 @@
 
 ## B. Verifikasi setelah deploy
 
+0. **Tampilan baru (2 Jan 2027)**: kartu QR pembayaran kini menampilkan **QRIS
+   native** — string QRIS EMVCo ASLI dari DOKU (NMID toko `ID1023272813768`)
+   dirender aplikasi sendiri (frame pemindai + badge QRIS + badge GoPay/DANA/
+   OVO/ShopeePay/LinkAja/m-Banking), tanpa iframe halaman DOKU. Iframe tetap
+   jadi cadangan otomatis bila DOKU berubah. Skrip uji:
+   `npx tsx scripts/test-doku-qr-native.ts` (harus `qrString ADA`).
 1. **Google**: buka `https://agsi-v-3-0.vercel.app/api/auth/google` → harus
    `{"ok":true,"enabled":true}` → tombol "Masuk dengan Google" di halaman login
    langsung berfungsi (sebelumnya menampilkan "Google Sign-In Belum Aktif").

@@ -427,5 +427,16 @@ export const DOKU_CHECKOUT_CALLBACK_BASE = (
   .trim()
   .replace(/\/+$/, "");
 
+/**
+ * Basis URL halaman checkout DOKU (checkout.doku.com) — SUMBER QRIS EMVCo
+ * ASLI untuk tampilan QR native: endpoint internal halaman
+ *   GET  {DOKU_CHECKOUT_UI_BASE}/checkout/v1/payment/<token>/show
+ *   POST {DOKU_CHECKOUT_UI_BASE}/checkout/v1/payment/<token>/generate-qris
+ * (lihat checkoutGenerateQrisString di qris-doku.ts).
+ */
+export const DOKU_CHECKOUT_UI_BASE = (
+  process.env.DOKU_CHECKOUT_UI_BASE ?? "https://checkout.doku.com"
+).replace(/\/+$/, "");
+
 /** Prefix ID transaksi DOKU (trxId berawalan "DOKU-") — untuk deteksi provider */
 export const DOKU_TRX_PREFIX = "DOKU";
