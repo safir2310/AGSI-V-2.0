@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
-import { buildGoogleAuthUrl, canonicalOAuthOrigin, createOAuthState, googleOAuthConfig } from "@/lib/google-auth";
+import { buildGoogleAuthUrl, createOAuthState, googleOAuthConfig, oauthCallbackUrl } from "@/lib/google-auth";
 
 export const dynamic = "force-dynamic";
 
@@ -47,16 +47,11 @@ export async function GET(req: NextRequest) {
   const { state, nonce } = await createOAuthState(
     (req.headers.get("user-agent") ?? "").includes("AGSIAndroidApp") ? "a" : "w",
   );
-  // redirect_uri SELALU origin kanonik terdaftar di Google Cloud — host
+  // redirect_uri SELALU URL kanonik terdaftar di Google Cloud — host
   // tempat tombol diklik (domain APK, alias, URL preview berakhiran acak)
   // tidak boleh ikut jadi redirect_uri, kalau tidak Google menjawab
   // 400 redirect_uri_mismatch.
-  const googleUrl = buildGoogleAuthUrl(
-    `${canonicalOAuthOrigin()}/api/auth/google/callback`,
-    state,
-    nonce,
-    cfg.clientId,
-  );
+  const googleUrl = buildGoogleAuthUrl(oauthCallbackUrl(), state, nonce, cfg.clientId);
 
   // Aplikasi Android (WebView) — halaman perantara + lanjut otomatis:
   // navigasi ke accounts.google.com diambil alih aplikasi → Chrome.

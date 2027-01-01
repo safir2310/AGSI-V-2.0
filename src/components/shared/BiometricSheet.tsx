@@ -33,6 +33,7 @@ import {
   openAppBiometricEnroll,
   registerBiometric,
   setBiometricEmail,
+  clearBiometricEmail,
   type AppBiometricStatus,
   type BiometricCredentialInfo,
   type BiometricEnvStatus,
@@ -346,6 +347,12 @@ export function BiometricSheet({ open, onClose, user }: BiometricSheetProps) {
                 const ok = await deleteBiometricCredential(cred.id);
                 if (ok) {
                   await refresh();
+                  // Semua perangkat dicabut → hapus penanda "biometrik aktif
+                  // di perangkat ini" agar tombol Face ID tak lagi tampil di
+                  // halaman masuk (v1.3.53).
+                  if ((await listBiometricCredentials()).length === 0) {
+                    clearBiometricEmail();
+                  }
                   showNotice({
                     type: "success",
                     title: "Perangkat Dicabut",

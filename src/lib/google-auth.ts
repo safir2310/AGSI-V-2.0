@@ -28,11 +28,21 @@ export function canonicalOAuthOrigin(): string {
   return fromEnv || "https://agsi-v-3-0.vercel.app";
 }
 
-/** Konfigurasi dari env Vercel — enabled = tombol Google tampil. */
+/** Konfigurasi dari env Vercel — enabled = tombol Google aktif & berfungsi. */
 export function googleOAuthConfig() {
   const clientId = process.env.GOOGLE_CLIENT_ID?.trim() ?? "";
   const clientSecret = process.env.GOOGLE_CLIENT_SECRET?.trim() ?? "";
   return { clientId, clientSecret, enabled: clientId !== "" && clientSecret !== "" };
+}
+
+/**
+ * URL CALLBACK OAuth PENUH yang terdaftar di Google Cloud (Authorized
+ * redirect URIs pemilik): <origin kanonik>/api/auth/callback/google.
+ * start() dan callback() WAJIB memakai URL yang SAMA persis — Google
+ * membandingkan redirect_uri saat menukar kode (400 mismatch bila beda).
+ */
+export function oauthCallbackUrl(): string {
+  return `${canonicalOAuthOrigin()}/api/auth/callback/google`;
 }
 
 function randomOauthToken(bytes = 24): string {

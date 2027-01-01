@@ -651,8 +651,12 @@ export function AuthView({ onSuccess }: AuthViewProps) {
               {/* ===== LOGIN BIOMETRIK (satu tombol sederhana) =====
                   Face ID / pemindaian wajah & sidik jari memakai alur WebAuthn
                   yang sama — dialog sistem otomatis memakai sensor milik
-                  perangkat, jadi cukup satu tombol untuk semua metode. */}
-              {mode === "login" && bioReady && (
+                  perangkat, jadi cukup satu tombol untuk semua metode.
+                  v1.3.53 — tombol HANYA MUNCUL bila biometrik SUDAH DIAKTIFKAN
+                  di perangkat ini (penanda agsi_biometric_email disimpan saat
+                  aktivasi di Profil / saat login biometrik berhasil; dicabut
+                  lagi saat semua perangkat dibatalkan dari Profil). ===== */}
+              {mode === "login" && bioReady && bioEmail && (
                 <div className="mt-4">
                   <div className="flex items-center gap-3">
                     <span className="h-px flex-1 bg-orange-100" />

@@ -4,10 +4,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { SESSION_COOKIE, createSession, hashPassword } from "@/lib/auth";
 import { db } from "@/lib/db";
 import {
-  canonicalOAuthOrigin,
   consumeOAuthState,
   exchangeCodeForIdToken,
   googleOAuthConfig,
+  oauthCallbackUrl,
   verifyGoogleIdToken,
 } from "@/lib/google-auth";
 
@@ -64,9 +64,9 @@ export async function GET(req: NextRequest) {
     if (!st) return NextResponse.redirect(failUrl("state-kadaluarsa"));
 
     // ===== Kode → id_token (Authorization Code Flow, server-side) =====
-    // redirect_uri harus IDENTIK dengan yang dipakai start = origin kanonik
+    // redirect_uri harus IDENTIK dengan yang dipakai start = URL kanonik
     // terdaftar (bukan host tempat callback ini kebetulan dijalankan).
-    const redirectUri = `${canonicalOAuthOrigin()}/api/auth/google/callback`;
+    const redirectUri = oauthCallbackUrl();
     const idToken = await exchangeCodeForIdToken(
       code,
       redirectUri,
